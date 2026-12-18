@@ -1,0 +1,133 @@
+.tv-workbench-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.tv-workbench-header h1 {
+  margin: 0 0 4px;
+  font-size: 1.7rem;
+  color: #0f2942;
+}
+
+.tv-workbench-header p {
+  margin: 0;
+  color: #475569;
+}
+
+.tv-conflict-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-weight: 500;
+}
+
+.tv-conflict-banner span {
+  flex: 1 1 auto;
+}
+
+.tv-tab-body {
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tv-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.tv-filter-actions {
+  display: flex;
+  gap: 8px;
+  padding-bottom: 20px;
+}
+
+.tv-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 16px;
+}
+
+.tv-job-card {
+  min-width: 0;
+}
+
+.tv-job-card--highlighted {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.16);
+}
+
+.tv-visit-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tv-visit-header ::ng-deep .mat-mdc-card-header-text {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.tv-visit-badge {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.tv-job-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.tv-window-row,
+.tv-meta-row {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #1e293b;
+  font-size: 0.9rem;
+}
+
+.tv-symptoms-heading {
+  margin: 6px 0 0;
+  font-size: 0.88rem;
+  color: #334155;
+}
+
+.tv-symptoms-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: #334155;
+  font-size: 0.88rem;
+}
+
+.tv-symptoms-list strong {
+  margin-right: 4px;
+  color: #0f3d5e;
+}
+
+.tv-empty-card {
+  text-align: center;
+  color: #64748b;
+  padding: 12px;
+}

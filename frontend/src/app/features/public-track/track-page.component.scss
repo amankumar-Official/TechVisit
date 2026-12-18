@@ -1,0 +1,281 @@
+.tv-track-header {
+  margin-bottom: 18px;
+}
+
+.tv-track-header h1 {
+  margin: 0 0 6px;
+  font-size: 1.75rem;
+  color: #0f2942;
+}
+
+.tv-track-header p {
+  margin: 0;
+  color: #475569;
+  max-width: 720px;
+}
+
+.tv-lookup-card {
+  margin-bottom: 20px;
+}
+
+.tv-lookup-form {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.3fr) auto;
+  gap: 12px;
+  align-items: start;
+}
+
+.tv-lookup-btn {
+  height: 56px;
+  padding: 0 22px;
+}
+
+.tv-error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.tv-track-results {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tv-result-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.tv-result-header ::ng-deep .mat-mdc-card-header-text {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.tv-result-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.tv-result-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 14px;
+}
+
+.tv-info-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 0.92rem;
+}
+
+.tv-info-banner--open {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+}
+
+.tv-info-banner--warn {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.tv-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.tv-summary-item {
+  padding: 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.tv-item-label {
+  display: block;
+  font-size: 0.78rem;
+  color: #64748b;
+  margin-bottom: 4px;
+}
+
+.tv-closing-box {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border-left: 4px solid #0f3d5e;
+}
+
+.tv-closing-box h3 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+}
+
+.tv-closing-box p {
+  margin: 0;
+  color: #334155;
+}
+
+.tv-cancel-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.tv-shop-contact-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #475569;
+  font-size: 0.9rem;
+}
+
+.tv-two-col-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 18px;
+}
+
+.tv-issues-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.tv-issue-card {
+  padding: 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.tv-issue-card__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.tv-issue-cat {
+  font-weight: 600;
+  color: #0f3d5e;
+  font-size: 0.9rem;
+}
+
+.tv-issue-symptom {
+  margin: 0;
+  color: #1e293b;
+}
+
+.tv-issue-resolution {
+  margin: 8px 0 0;
+  font-size: 0.88rem;
+  color: #334155;
+}
+
+.tv-cost-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.tv-quote-box {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tv-cost-rows {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tv-cost-rows > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.tv-cost-rows dt {
+  color: #475569;
+}
+
+.tv-cost-rows dd {
+  margin: 0;
+  font-weight: 500;
+  color: #0f172a;
+}
+
+.tv-cost-total,
+.tv-cost-balance {
+  font-weight: 700;
+  padding-top: 6px;
+  border-top: 1px dashed #cbd5e1;
+}
+
+.tv-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+}
+
+.tv-timeline-item {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+.tv-timeline-item__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tv-timeline-time {
+  font-size: 0.82rem;
+  color: #64748b;
+}
+
+.tv-timeline-note {
+  margin: 6px 0 0;
+  color: #334155;
+}
+
+@media (max-width: 768px) {
+  .tv-lookup-form {
+    grid-template-columns: 1fr;
+  }
+
+  .tv-lookup-btn {
+    height: 46px;
+  }
+}

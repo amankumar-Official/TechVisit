@@ -1,0 +1,15 @@
+package com.techvisit.enums;
+
+public enum IssueCategory {
+    POWER_BATTERY,
+    DISPLAY_SCREEN,
+    THERMAL_COOLING,
+    KEYBOARD_INPUT,
+    AUDIO_MIC,
+    CAMERA_SENSORS,
+    PORTS_CONNECTIVITY,
+    STORAGE_MEMORY,
+    SOFTWARE_OS,
+    PHYSICAL_DAMAGE,
+    OTHER
+}

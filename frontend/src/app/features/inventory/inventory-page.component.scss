@@ -1,0 +1,68 @@
+.tv-inv-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.tv-inv-header h1 {
+  margin: 0 0 4px;
+  font-size: 1.7rem;
+  color: #0f2942;
+}
+
+.tv-inv-header p {
+  margin: 0;
+  color: #475569;
+}
+
+.tv-inv-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.tv-inv-content {
+  padding-top: 8px;
+}
+
+.tv-table-scroll {
+  overflow-x: auto;
+}
+
+.tv-inv-table {
+  width: 100%;
+  min-width: 720px;
+}
+
+.tv-stock-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.tv-stock-badge--low {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+
+.tv-stock-badge--ok {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.tv-row-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.tv-empty-msg {
+  padding: 20px;
+  text-align: center;
+  color: #64748b;
+}

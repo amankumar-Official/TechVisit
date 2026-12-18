@@ -1,0 +1,301 @@
+<section class="tv-page-container tv-admin-booking">
+  <div class="tv-top-bar">
+    <a mat-button routerLink="/dashboard">
+      <mat-icon aria-hidden="true">arrow_back</mat-icon>
+      <span>Back to Dashboard</span>
+    </a>
+  </div>
+
+  @if (createdBooking(); as created) {
+    <mat-card appearance="outlined" class="tv-created-card">
+      <mat-card-header>
+        <mat-icon mat-card-avatar class="tv-ok-icon" aria-hidden="true">check_circle</mat-icon>
+        <mat-card-title>Phone Booking Created ({{ created.jobNumber }})</mat-card-title>
+        <mat-card-subtitle>
+          Queued as OPEN — an active technician must accept this request in their Workbench.
+        </mat-card-subtitle>
+      </mat-card-header>
+
+      <mat-card-content class="tv-created-body">
+        <div class="tv-cred-grid">
+          <div class="tv-cred-box">
+            <span class="tv-label">Job Reference</span>
+            <strong>{{ created.jobNumber }}</strong>
+          </div>
+          <div class="tv-cred-box tv-cred-box--secret">
+            <span class="tv-label">Private Customer Tracking Code (Shown Once)</span>
+            <strong>{{ created.trackingCode }}</strong>
+          </div>
+        </div>
+        <div class="tv-meta-row">
+          <app-status-badge [jobStatus]="created.status" />
+          <span>{{ created.visitStart | shopWindow: created.visitEnd }}</span>
+        </div>
+      </mat-card-content>
+
+      <mat-card-actions class="tv-created-actions">
+        <button mat-stroked-button type="button" (click)="copyCode(created.trackingCode)">
+          <mat-icon aria-hidden="true">content_copy</mat-icon>
+          <span>Copy Tracking Code</span>
+        </button>
+        <a mat-flat-button color="primary" [routerLink]="['/job-cards', created.jobId]">
+          Open Job Card
+        </a>
+        <button mat-button type="button" (click)="createAnother()">Create Another Booking</button>
+      </mat-card-actions>
+    </mat-card>
+  } @else {
+    <header class="tv-header">
+      <h1>New Phone / Desk Booking</h1>
+      <p>Register a customer repair request on behalf of a phone caller.</p>
+    </header>
+
+    <div class="tv-queue-notice" role="note">
+      <mat-icon aria-hidden="true">info</mat-icon>
+      <span>
+        <strong>Self-Assignment Queue Rule:</strong> Phone bookings enter the <strong>OPEN</strong> queue
+        unassigned. A technician must explicitly accept the request before the slot is confirmed.
+      </span>
+    </div>
+
+    <form [formGroup]="form" (ngSubmit)="submitPhoneBooking()" class="tv-form" novalidate>
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-title>1. Customer Lookup &amp; Private Contact</mat-card-title>
+        </mat-card-header>
+        <mat-card-content class="tv-card-body">
+          <div class="tv-lookup-row">
+            <mat-form-field appearance="outline">
+              <mat-label>Customer Mobile Number</mat-label>
+              <input matInput formControlName="phone" placeholder="9876543210" maxlength="20" />
+              @if (form.controls.phone.hasError('required')) {
+                <mat-error>Phone number is required.</mat-error>
+              } @else if (form.controls.phone.hasError('invalidIndianPhone')) {
+                <mat-error>Enter a valid 10-digit Indian mobile number.</mat-error>
+              }
+            </mat-form-field>
+
+            <button
+              mat-stroked-button
+              color="primary"
+              type="button"
+              class="tv-lookup-btn"
+              [disabled]="lookupLoading()"
+              (click)="lookupCustomer()"
+            >
+              <mat-icon aria-hidden="true">person_search</mat-icon>
+              <span>{{ lookupLoading() ? 'Searching...' : 'Lookup Customer' }}</span>
+            </button>
+          </div>
+
+          @if (lookupResult(); as lookup) {
+            <p class="tv-lookup-status">
+              @if (lookup.customer; as found) {
+                Existing customer loaded: <strong>{{ found.name }}</strong> ({{ found.phone }})
+              } @else {
+                New phone number — a customer record will be created on submit.
+              }
+            </p>
+          }
+
+          <div class="tv-two-col">
+            <mat-form-field appearance="outline">
+              <mat-label>Visit Contact Name</mat-label>
+              <input matInput formControlName="name" maxlength="120" />
+              @if (form.controls.name.hasError('required')) {
+                <mat-error>Contact name is required.</mat-error>
+              }
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Email (Optional)</mat-label>
+              <input matInput type="email" formControlName="email" maxlength="180" />
+              @if (form.controls.email.hasError('email')) {
+                <mat-error>Enter a valid email address.</mat-error>
+              }
+            </mat-form-field>
+          </div>
+
+          <div class="tv-three-col">
+            <mat-form-field appearance="outline">
+              <mat-label>Area</mat-label>
+              <input matInput formControlName="area" maxlength="100" />
+              @if (form.controls.area.hasError('required')) {
+                <mat-error>Area is required.</mat-error>
+              } @else if (form.controls.area.hasError('contactLeak')) {
+                <mat-error>Remove phone numbers or email addresses.</mat-error>
+              }
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>City</mat-label>
+              <input matInput formControlName="city" maxlength="100" />
+              @if (form.controls.city.hasError('required')) {
+                <mat-error>City is required.</mat-error>
+              } @else if (form.controls.city.hasError('contactLeak')) {
+                <mat-error>Remove phone numbers or email addresses.</mat-error>
+              }
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Postal Code</mat-label>
+              <input matInput formControlName="postalCode" maxlength="20" />
+              @if (form.controls.postalCode.hasError('required')) {
+                <mat-error>Postal code is required.</mat-error>
+              }
+            </mat-form-field>
+          </div>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Full Address</mat-label>
+            <input matInput formControlName="addressLine" maxlength="255" />
+            @if (form.controls.addressLine.hasError('required')) {
+              <mat-error>Address is required.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Visit Instructions (Optional)</mat-label>
+            <textarea matInput rows="2" formControlName="visitInstructions" maxlength="500"></textarea>
+          </mat-form-field>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-title>2. Device, Issues &amp; Billing Options</mat-card-title>
+        </mat-card-header>
+        <mat-card-content class="tv-card-body">
+          <div class="tv-three-col">
+            <mat-form-field appearance="outline">
+              <mat-label>Device Type</mat-label>
+              <mat-select formControlName="deviceType">
+                @for (opt of deviceTypes; track opt.value) {
+                  <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Brand &amp; Model</mat-label>
+              <input matInput formControlName="deviceBrandModel" maxlength="150" />
+              @if (form.controls.deviceBrandModel.hasError('required')) {
+                <mat-error>Device brand and model are required.</mat-error>
+              } @else if (form.controls.deviceBrandModel.hasError('contactLeak')) {
+                <mat-error>Remove phone numbers or email addresses.</mat-error>
+              }
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Serial / IMEI (Optional)</mat-label>
+              <input matInput formControlName="serialOrImei" maxlength="80" />
+            </mat-form-field>
+          </div>
+
+          <div formArrayName="reportedIssues" class="tv-issues-stack">
+            @for (issueGroup of reportedIssues.controls; track issueGroup; let idx = $index) {
+              <div [formGroupName]="idx" class="tv-issue-box">
+                <div class="tv-issue-head">
+                  <strong>Problem #{{ idx + 1 }}</strong>
+                  <button
+                    mat-button
+                    color="warn"
+                    type="button"
+                    [disabled]="reportedIssues.length <= 1"
+                    (click)="removeIssue(idx)"
+                  >
+                    Remove
+                  </button>
+                </div>
+                <div class="tv-issue-grid">
+                  <mat-form-field appearance="outline">
+                    <mat-label>Category</mat-label>
+                    <mat-select formControlName="category">
+                      @for (cat of issueCategories; track cat.value) {
+                        <mat-option [value]="cat.value">{{ cat.label }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>Problem Description</mat-label>
+                    <input matInput formControlName="symptom" maxlength="500" />
+                    @if (issueGroup.controls.symptom.hasError('required')) {
+                      <mat-error>Describe the problem.</mat-error>
+                    } @else if (issueGroup.controls.symptom.hasError('contactLeak')) {
+                      <mat-error>Remove phone numbers or email addresses.</mat-error>
+                    }
+                  </mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>Private Notes (Optional)</mat-label>
+                    <input matInput formControlName="privateDetails" maxlength="1000" />
+                  </mat-form-field>
+                </div>
+              </div>
+            }
+          </div>
+
+          <button mat-stroked-button type="button" class="tv-fit-btn" (click)="addIssue()">
+            <mat-icon aria-hidden="true">add</mat-icon>
+            <span>Add another problem</span>
+          </button>
+
+          <div class="tv-two-col">
+            <mat-form-field appearance="outline">
+              <mat-label>Advance Paid (INR)</mat-label>
+              <input matInput type="number" step="0.01" min="0" formControlName="advancePaid" />
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Tax Percent (%)</mat-label>
+              <input matInput type="number" step="0.01" min="0" max="100" formControlName="taxPercent" />
+            </mat-form-field>
+          </div>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-title>3. Preferred Visit Window (IST)</mat-card-title>
+        </mat-card-header>
+        <mat-card-content class="tv-card-body">
+          <mat-form-field appearance="outline" class="tv-date-field">
+            <mat-label>Visit Date</mat-label>
+            <input
+              matInput
+              [matDatepicker]="adminVisitDatePicker"
+              [min]="minDate"
+              [value]="selectedVisitDate()"
+              (dateChange)="onMaterialDateChange($event.value)"
+              (click)="adminVisitDatePicker.open()"
+              readonly
+            />
+            <mat-datepicker-toggle matIconSuffix [for]="adminVisitDatePicker" />
+            <mat-datepicker #adminVisitDatePicker />
+          </mat-form-field>
+
+          @if (slotsLoading()) {
+            <p class="tv-muted">Loading available windows...</p>
+          } @else if (slots().length > 0) {
+            <mat-radio-group formControlName="visitStart" class="tv-slot-grid">
+              @for (slot of slots(); track slot.visitStart) {
+                <mat-radio-button [value]="slot.visitStart">
+                  {{ slot.visitStart | shopWindow: slot.visitEnd: slot.timeZone }}
+                </mat-radio-button>
+              }
+            </mat-radio-group>
+            @if (form.controls.visitStart.touched && form.controls.visitStart.hasError('required')) {
+              <p class="tv-muted" role="alert">Select a two-hour visit window.</p>
+            }
+          } @else {
+            <p class="tv-muted">No upcoming windows available for this date.</p>
+          }
+        </mat-card-content>
+      </mat-card>
+
+      <div class="tv-submit-row">
+        <button mat-flat-button color="primary" type="submit" [disabled]="submitting() || slotsLoading()">
+          <mat-icon aria-hidden="true">save</mat-icon>
+          <span>{{ submitting() ? 'Creating Booking...' : 'Create Open Job Card' }}</span>
+        </button>
+      </div>
+    </form>
+  }
+</section>

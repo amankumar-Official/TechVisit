@@ -1,0 +1,251 @@
+<section class="tv-page-container tv-track-page">
+  <header class="tv-track-header">
+    <h1>Track Your Service Visit</h1>
+    <p>
+      Enter your job reference and private tracking code to view technician assignment, issue
+      outcomes, quote details, and live visit progress.
+    </p>
+  </header>
+
+  <mat-card appearance="outlined" class="tv-lookup-card">
+    <mat-card-content>
+      <form [formGroup]="trackForm" (ngSubmit)="onLookupSubmit()" class="tv-lookup-form" novalidate>
+        <mat-form-field appearance="outline">
+          <mat-label>Job Reference</mat-label>
+          <input
+            matInput
+            formControlName="jobNumber"
+            placeholder="e.g. TV-2026-0001"
+            maxlength="20"
+            autocomplete="off"
+          />
+          @if (trackForm.controls.jobNumber.hasError('required')) {
+            <mat-error>Enter your job reference number.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Private Tracking Code</mat-label>
+          <input
+            matInput
+            [type]="hideTrackingCode() ? 'password' : 'text'"
+            formControlName="trackingCode"
+            placeholder="Enter the code shown after booking"
+            maxlength="100"
+            autocomplete="off"
+          />
+          <button
+            mat-icon-button
+            matSuffix
+            type="button"
+            (click)="hideTrackingCode.set(!hideTrackingCode())"
+            [attr.aria-label]="hideTrackingCode() ? 'Show tracking code' : 'Hide tracking code'"
+          >
+            <mat-icon aria-hidden="true">{{ hideTrackingCode() ? 'visibility' : 'visibility_off' }}</mat-icon>
+          </button>
+          @if (trackForm.controls.trackingCode.hasError('required')) {
+            <mat-error>Enter your private tracking code.</mat-error>
+          }
+        </mat-form-field>
+
+        <button mat-flat-button color="primary" type="submit" class="tv-lookup-btn" [disabled]="loading()">
+          <mat-icon aria-hidden="true">search</mat-icon>
+          <span>{{ loading() ? 'Checking...' : 'Check Status' }}</span>
+        </button>
+      </form>
+
+      @if (lookupError(); as errMsg) {
+        <div class="tv-error-banner" role="alert">
+          <mat-icon aria-hidden="true">error_outline</mat-icon>
+          <span>{{ errMsg }}</span>
+        </div>
+      }
+    </mat-card-content>
+  </mat-card>
+
+  @if (trackResult(); as job) {
+    <div class="tv-track-results">
+      <mat-card appearance="outlined">
+        <mat-card-header class="tv-result-header">
+          <mat-card-title>{{ job.jobNumber }} · {{ job.deviceBrandModel }}</mat-card-title>
+          <mat-card-subtitle>{{ job.deviceType | deviceLabel }}</mat-card-subtitle>
+          <div class="tv-result-actions">
+            <app-status-badge [jobStatus]="job.status" />
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="loading()"
+              (click)="onManualRefresh()"
+              aria-label="Refresh status"
+            >
+              <mat-icon aria-hidden="true">refresh</mat-icon>
+              <span>Refresh</span>
+            </button>
+          </div>
+        </mat-card-header>
+
+        <mat-card-content class="tv-result-body">
+          @if (job.status === 'OPEN') {
+            <div class="tv-info-banner tv-info-banner--open" role="status">
+              <mat-icon aria-hidden="true">hourglass_top</mat-icon>
+              <span>
+                <strong>Awaiting technician:</strong> Your requested slot is pending until a
+                technician accepts this job.
+              </span>
+            </div>
+          } @else if (needsFollowUp()) {
+            <div class="tv-info-banner tv-info-banner--warn" role="status">
+              <mat-icon aria-hidden="true">report_problem</mat-icon>
+              <span>
+                <strong>Follow-up needed:</strong> One or more reported problems remain unresolved.
+                Review the per-issue outcomes and next steps below.
+              </span>
+            </div>
+          }
+
+          <div class="tv-summary-grid">
+            <div class="tv-summary-item">
+              <span class="tv-item-label">Appointment Window</span>
+              <strong>{{ job.visitStart | shopWindow: job.visitEnd }}</strong>
+            </div>
+
+            <div class="tv-summary-item">
+              <span class="tv-item-label">Assigned Technician</span>
+              @if (job.technician; as tech) {
+                <strong>{{ tech.displayName }} ({{ tech.staffReference }})</strong>
+              } @else {
+                <strong>Awaiting technician</strong>
+              }
+            </div>
+
+            <div class="tv-summary-item">
+              <span class="tv-item-label">Last Updated</span>
+              <strong>{{ job.updatedAt | shopDateTime }}</strong>
+            </div>
+          </div>
+
+          @if (job.closingSummary) {
+            <div class="tv-closing-box">
+              <h3>Final Summary &amp; Next Steps</h3>
+              <p>{{ job.closingSummary }}</p>
+            </div>
+          }
+
+          <div class="tv-cancel-row">
+            @if (canAttemptCancel()) {
+              <button
+                mat-stroked-button
+                color="warn"
+                type="button"
+                [disabled]="cancelling()"
+                (click)="onRequestCancel()"
+              >
+                <mat-icon aria-hidden="true">cancel</mat-icon>
+                <span>{{ cancelling() ? 'Cancelling...' : 'Cancel Booking' }}</span>
+              </button>
+            } @else if (travelStarted()) {
+              <p class="tv-shop-contact-note">
+                <mat-icon aria-hidden="true">support_agent</mat-icon>
+                <span>
+                  Technician travel has already started. Contact TechVisit Service Center desk if
+                  you need assistance with this visit.
+                </span>
+              </p>
+            }
+          </div>
+        </mat-card-content>
+      </mat-card>
+
+      <div class="tv-two-col-cards">
+        <mat-card appearance="outlined">
+          <mat-card-header>
+            <mat-card-title>Reported Problems &amp; Outcomes</mat-card-title>
+          </mat-card-header>
+          <mat-card-content class="tv-issues-list">
+            @for (issue of job.issues; track issue.issueId) {
+              <div class="tv-issue-card">
+                <div class="tv-issue-card__top">
+                  <span class="tv-issue-cat">{{ issue.category | issueCategoryLabel }}</span>
+                  <app-status-badge [issueOutcome]="issue.outcome" />
+                </div>
+                <p class="tv-issue-symptom">{{ issue.symptom }}</p>
+                @if (issue.resolution) {
+                  <p class="tv-issue-resolution">
+                    <strong>Update / Next step:</strong> {{ issue.resolution }}
+                  </p>
+                }
+              </div>
+            }
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card appearance="outlined">
+          <mat-card-header>
+            <mat-card-title>Quote &amp; Cost Breakdown</mat-card-title>
+          </mat-card-header>
+          <mat-card-content class="tv-cost-body">
+            @if (job.estimatedCost !== null) {
+              <div class="tv-quote-box">
+                <div>
+                  <span class="tv-item-label">Quoted Maximum (Incl. Tax)</span>
+                  <strong>{{ job.estimatedCost | inr }}</strong>
+                </div>
+                <div>
+                  <span class="tv-item-label">Decision</span>
+                  <strong>{{ job.estimateDecision || 'Pending' }}</strong>
+                </div>
+              </div>
+              <mat-divider />
+            }
+
+            <dl class="tv-cost-rows">
+              <div>
+                <dt>Parts Subtotal</dt>
+                <dd>{{ job.partsSubtotal | inr }}</dd>
+              </div>
+              <div>
+                <dt>Labor Charge</dt>
+                <dd>{{ job.laborCharge | inr }}</dd>
+              </div>
+              <div>
+                <dt>Tax</dt>
+                <dd>{{ job.taxAmount | inr }}</dd>
+              </div>
+              <div class="tv-cost-total">
+                <dt>Total Cost</dt>
+                <dd>{{ job.totalCost | inr }}</dd>
+              </div>
+              <div>
+                <dt>Advance Paid</dt>
+                <dd>{{ job.advancePaid | inr }}</dd>
+              </div>
+              <div class="tv-cost-balance">
+                <dt>{{ job.balanceDue < 0 ? 'Customer Credit' : 'Balance Due' }}</dt>
+                <dd>{{ job.balanceDue | inr }}</dd>
+              </div>
+            </dl>
+          </mat-card-content>
+        </mat-card>
+      </div>
+
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-title>Status Timeline</mat-card-title>
+        </mat-card-header>
+        <mat-card-content class="tv-timeline-list">
+          @for (event of job.timeline; track $index) {
+            <div class="tv-timeline-item">
+              <div class="tv-timeline-item__top">
+                <app-status-badge [jobStatus]="event.status" />
+                <span class="tv-timeline-time">{{ event.changedAt | shopDateTime }}</span>
+              </div>
+              @if (event.note) {
+                <p class="tv-timeline-note">{{ event.note }}</p>
+              }
+            </div>
+          }
+        </mat-card-content>
+      </mat-card>
+    </div>
+  }
+</section>

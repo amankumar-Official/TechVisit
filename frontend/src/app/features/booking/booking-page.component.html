@@ -1,0 +1,420 @@
+<section class="tv-page-container tv-booking-page">
+  @if (confirmation(); as created) {
+    <mat-card appearance="outlined" class="tv-confirmation-card">
+      <mat-card-header>
+        <mat-icon mat-card-avatar class="tv-success-icon" aria-hidden="true">check_circle</mat-icon>
+        <mat-card-title>Home Visit Request Confirmed</mat-card-title>
+        <mat-card-subtitle>
+          Your requested slot is pending until a technician accepts the request.
+        </mat-card-subtitle>
+      </mat-card-header>
+
+      <mat-card-content class="tv-confirmation-body">
+        <div class="tv-credential-grid">
+          <div class="tv-credential-box">
+            <span class="tv-credential-label">Job Reference</span>
+            <strong class="tv-credential-value" data-testid="created-job-number">{{ created.jobNumber }}</strong>
+          </div>
+          <div class="tv-credential-box tv-credential-box--secret">
+            <span class="tv-credential-label">Private Tracking Code (Shown Once)</span>
+            <strong class="tv-credential-value" data-testid="created-tracking-code">{{ created.trackingCode }}</strong>
+          </div>
+        </div>
+
+        <div class="tv-confirmation-meta">
+          <div>
+            <span class="tv-meta-label">Status</span>
+            <app-status-badge [jobStatus]="created.status" />
+          </div>
+          <div>
+            <span class="tv-meta-label">Requested Visit Window</span>
+            <p class="tv-meta-text">{{ created.visitStart | shopWindow: created.visitEnd }}</p>
+          </div>
+        </div>
+
+        <p class="tv-secret-warning" role="note">
+          <mat-icon aria-hidden="true">security</mat-icon>
+          <span>
+            Save or print your private tracking code now. For privacy, TechVisit does not include
+            this code in URLs or public lists.
+          </span>
+        </p>
+      </mat-card-content>
+
+      <mat-card-actions class="tv-confirmation-actions tv-print-hide">
+        <button mat-stroked-button type="button" (click)="copyTrackingCode(created.trackingCode)">
+          <mat-icon aria-hidden="true">content_copy</mat-icon>
+          <span>Copy Code</span>
+        </button>
+        <button mat-stroked-button type="button" (click)="printConfirmation()">
+          <mat-icon aria-hidden="true">print</mat-icon>
+          <span>Print Slip</span>
+        </button>
+        <button mat-flat-button color="primary" type="button" routerLink="/my-requests">
+          <mat-icon aria-hidden="true">list_alt</mat-icon>
+          <span>View My Requests</span>
+        </button>
+        <button
+          mat-stroked-button
+          type="button"
+          class="tv-track-handoff-btn"
+          (click)="goToTrackWithCredentials(created)"
+        >
+          <mat-icon aria-hidden="true">track_changes</mat-icon>
+          <span>Track by Code</span>
+        </button>
+        <button mat-button type="button" (click)="startAnotherBooking()">Book Another Device</button>
+      </mat-card-actions>
+    </mat-card>
+  } @else {
+    <header class="tv-hero-header">
+      <h1>Book an At-Home Device Repair</h1>
+      <p>
+        Register one device and describe every problem in your own words. We only share device and
+        general area details in the open technician queue.
+      </p>
+    </header>
+
+    <div class="tv-booking-layout" [class.tv-booking-layout--single]="!showQueuePreview()">
+      <form [formGroup]="bookingForm" (ngSubmit)="submitBooking()" class="tv-booking-form" novalidate>
+        @if (serverErrorMessage(); as errorMsg) {
+          <div class="tv-error-banner" role="alert">
+            <mat-icon aria-hidden="true">error_outline</mat-icon>
+            <span>{{ errorMsg }}</span>
+          </div>
+        }
+
+        <mat-card appearance="outlined">
+          <mat-card-header>
+            <mat-card-title>1. Device &amp; Reported Problems</mat-card-title>
+            <mat-card-subtitle>
+              List every problem for this device. Never put phone numbers or emails in the shared problem description.
+            </mat-card-subtitle>
+          </mat-card-header>
+
+          <mat-card-content class="tv-card-section">
+            <div class="tv-two-col">
+              <mat-form-field appearance="outline">
+                <mat-label>Device Type</mat-label>
+                <mat-select formControlName="deviceType" aria-label="Device Type">
+                  @for (opt of deviceTypes; track opt.value) {
+                    <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+
+              <mat-form-field appearance="outline">
+                <mat-label>Brand &amp; Model</mat-label>
+                <input
+                  matInput
+                  formControlName="deviceBrandModel"
+                  placeholder="e.g. Lenovo ThinkPad X1 Carbon"
+                  maxlength="150"
+                />
+                @if (bookingForm.controls.deviceBrandModel.hasError('required')) {
+                  <mat-error>Enter the device brand and model.</mat-error>
+                } @else if (bookingForm.controls.deviceBrandModel.hasError('contactLeak')) {
+                  <mat-error>Do not enter phone numbers or email addresses here.</mat-error>
+                }
+              </mat-form-field>
+            </div>
+
+            <div class="tv-privacy-callout" role="note">
+              <mat-icon aria-hidden="true">visibility</mat-icon>
+              <span>
+                <strong>Technician Queue Visibility:</strong> Category and Problem Description are shown to technicians
+                browsing open jobs. Use <em>Private Notes</em> for sensitive details. Never share device unlock PINs.
+              </span>
+            </div>
+
+            <div formArrayName="reportedIssues" class="tv-issues-stack">
+              @for (issueGroup of reportedIssues.controls; track issueGroup; let idx = $index) {
+                <div [formGroupName]="idx" class="tv-issue-box">
+                  <div class="tv-issue-box__header">
+                    <h3>Problem #{{ idx + 1 }}</h3>
+                    <button
+                      mat-button
+                      color="warn"
+                      type="button"
+                      [disabled]="reportedIssues.length <= 1"
+                      (click)="removeIssue(idx)"
+                      [attr.aria-label]="'Remove problem ' + (idx + 1)"
+                    >
+                      <mat-icon aria-hidden="true">delete_outline</mat-icon>
+                      <span>Remove</span>
+                    </button>
+                  </div>
+
+                  <div class="tv-issue-fields">
+                    <mat-form-field appearance="outline">
+                      <mat-label>Problem Category</mat-label>
+                      <mat-select formControlName="category" [attr.aria-label]="'Category for problem ' + (idx + 1)">
+                        @for (cat of issueCategories; track cat.value) {
+                          <mat-option [value]="cat.value">{{ cat.label }}</mat-option>
+                        }
+                      </mat-select>
+                    </mat-form-field>
+
+                    <mat-form-field appearance="outline">
+                      <mat-label>Problem Description (Shown to Technicians)</mat-label>
+                      <textarea
+                        matInput
+                        rows="2"
+                        formControlName="symptom"
+                        placeholder="When it started, how often it happens, what you notice"
+                        maxlength="500"
+                      ></textarea>
+                      @if (issueGroup.controls.symptom.hasError('required')) {
+                        <mat-error>Describe this problem so a technician can prepare.</mat-error>
+                      } @else if (issueGroup.controls.symptom.hasError('contactLeak')) {
+                        <mat-error>Remove phone numbers or emails from the problem description.</mat-error>
+                      }
+                    </mat-form-field>
+
+                    <mat-form-field appearance="outline">
+                      <mat-label>Private Notes (Optional, assignee only)</mat-label>
+                      <textarea
+                        matInput
+                        rows="2"
+                        formControlName="privateDetails"
+                        placeholder="Optional context only shared with the assigned technician"
+                        maxlength="1000"
+                      ></textarea>
+                    </mat-form-field>
+                  </div>
+                </div>
+              }
+            </div>
+
+            <button
+              mat-stroked-button
+              type="button"
+              class="tv-add-issue-btn"
+              (click)="addIssue()"
+            >
+              <mat-icon aria-hidden="true">add</mat-icon>
+              <span>Add another problem</span>
+            </button>
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card appearance="outlined">
+          <mat-card-header>
+            <mat-card-title>2. Choose Visit Window (Shop Time: IST)</mat-card-title>
+            <mat-card-subtitle>Select a two-hour home visit window.</mat-card-subtitle>
+          </mat-card-header>
+          <mat-card-content class="tv-card-section">
+            <mat-form-field appearance="outline" class="tv-date-field">
+              <mat-label>Preferred Visit Date</mat-label>
+              <input
+                matInput
+                [matDatepicker]="visitDatePicker"
+                [min]="minDate"
+                [value]="selectedVisitDate()"
+                (dateChange)="onMaterialDateChange($event.value)"
+                (click)="visitDatePicker.open()"
+                readonly
+              />
+              <mat-datepicker-toggle matIconSuffix [for]="visitDatePicker" />
+              <mat-datepicker #visitDatePicker />
+            </mat-form-field>
+
+            @if (slotsLoading()) {
+              <p class="tv-muted">Loading available windows...</p>
+            } @else if (slots().length === 0) {
+              <div class="tv-empty-slots">
+                <p>No upcoming two-hour windows remain for this date.</p>
+                <button mat-stroked-button type="button" (click)="selectTomorrow()">
+                  Check Tomorrow's Windows
+                </button>
+              </div>
+            } @else {
+              <mat-radio-group
+                formControlName="visitStart"
+                class="tv-slot-grid"
+                aria-label="Available two-hour visit windows"
+              >
+                @for (slot of slots(); track slot.visitStart) {
+                  <mat-radio-button [value]="slot.visitStart" class="tv-slot-option">
+                    {{ slot.visitStart | shopWindow: slot.visitEnd: slot.timeZone }}
+                  </mat-radio-button>
+                }
+              </mat-radio-group>
+              @if (bookingForm.controls.visitStart.touched && bookingForm.controls.visitStart.hasError('required')) {
+                <p class="tv-inline-error">Select a two-hour visit window.</p>
+              }
+            }
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card appearance="outlined">
+          <mat-card-header>
+            <mat-card-title>3. Private Contact &amp; Visit Address</mat-card-title>
+            <mat-card-subtitle>
+              Full address and phone are hidden from the public queue and shared only with your assigned technician.
+            </mat-card-subtitle>
+          </mat-card-header>
+          <mat-card-content class="tv-card-section">
+            <div class="tv-two-col">
+              <mat-form-field appearance="outline">
+                <mat-label>Contact Name</mat-label>
+                <input matInput formControlName="name" maxlength="120" autocomplete="name" />
+                @if (bookingForm.controls.name.hasError('required')) {
+                  <mat-error>Contact name is required.</mat-error>
+                }
+              </mat-form-field>
+
+              <mat-form-field appearance="outline">
+                <mat-label>Mobile Number (India)</mat-label>
+                <input
+                  matInput
+                  formControlName="phone"
+                  [readonly]="authService.isCustomer() && !!loadedProfile()"
+                  placeholder="9876543210 or +91 98765-43210"
+                  maxlength="20"
+                  autocomplete="tel"
+                />
+                @if (authService.isCustomer() && !!loadedProfile()) {
+                  <mat-hint>Registered account mobile number</mat-hint>
+                }
+                @if (bookingForm.controls.phone.hasError('required')) {
+                  <mat-error>Mobile number is required.</mat-error>
+                } @else if (bookingForm.controls.phone.hasError('invalidIndianPhone')) {
+                  <mat-error>Enter a valid 10-digit Indian mobile number.</mat-error>
+                }
+              </mat-form-field>
+            </div>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Email (Optional)</mat-label>
+              <input matInput type="email" formControlName="email" maxlength="180" autocomplete="email" />
+              @if (bookingForm.controls.email.hasError('email')) {
+                <mat-error>Enter a valid email address.</mat-error>
+              }
+            </mat-form-field>
+
+            <div class="tv-three-col">
+              <mat-form-field appearance="outline">
+                <mat-label>Neighborhood / Area</mat-label>
+                <input matInput formControlName="area" placeholder="e.g. Indiranagar" maxlength="100" />
+                <mat-hint>Shown in open technician queue</mat-hint>
+                @if (bookingForm.controls.area.hasError('required')) {
+                  <mat-error>Area is required.</mat-error>
+                } @else if (bookingForm.controls.area.hasError('contactLeak')) {
+                  <mat-error>Do not put contact numbers or emails in area.</mat-error>
+                }
+              </mat-form-field>
+
+              <mat-form-field appearance="outline">
+                <mat-label>City</mat-label>
+                <input matInput formControlName="city" maxlength="100" />
+                @if (bookingForm.controls.city.hasError('required')) {
+                  <mat-error>City is required.</mat-error>
+                }
+              </mat-form-field>
+
+              <mat-form-field appearance="outline">
+                <mat-label>Postal / PIN Code</mat-label>
+                <input matInput formControlName="postalCode" maxlength="20" />
+                @if (bookingForm.controls.postalCode.hasError('required')) {
+                  <mat-error>Postal code is required.</mat-error>
+                }
+              </mat-form-field>
+            </div>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Street Address / Flat / Door No.</mat-label>
+              <input matInput formControlName="addressLine" maxlength="255" autocomplete="street-address" />
+              @if (bookingForm.controls.addressLine.hasError('required')) {
+                <mat-error>Full visit address is required.</mat-error>
+              }
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Access / Landmark Instructions (Optional, Private)</mat-label>
+              <textarea matInput rows="2" formControlName="visitInstructions" maxlength="500"></textarea>
+            </mat-form-field>
+          </mat-card-content>
+        </mat-card>
+
+        <div class="tv-submit-bar">
+          <button
+            mat-stroked-button
+            type="button"
+            data-testid="toggle-queue-preview-btn"
+            (click)="toggleQueuePreview()"
+          >
+            <mat-icon aria-hidden="true">{{ showQueuePreview() ? 'visibility_off' : 'preview' }}</mat-icon>
+            <span>{{ showQueuePreview() ? 'Hide Queue Preview' : 'Preview Queue View' }}</span>
+          </button>
+          <button
+            mat-flat-button
+            color="primary"
+            type="submit"
+            class="tv-submit-btn"
+            [disabled]="submitting() || slotsLoading()"
+          >
+            <mat-icon aria-hidden="true">send</mat-icon>
+            <span>{{ submitting() ? 'Submitting Request...' : 'Submit Repair Request' }}</span>
+          </button>
+        </div>
+      </form>
+
+      @if (showQueuePreview()) {
+        <aside class="tv-preview-sidebar" aria-label="Technician queue preview">
+          <mat-card appearance="outlined" class="tv-preview-card">
+            <mat-card-header class="tv-preview-header">
+              <mat-icon mat-card-avatar aria-hidden="true">preview</mat-icon>
+              <mat-card-title>Technician Queue Preview</mat-card-title>
+              <mat-card-subtitle>Exact fields visible before a technician accepts</mat-card-subtitle>
+              <button
+                mat-icon-button
+                type="button"
+                class="tv-preview-close-btn"
+                aria-label="Hide queue preview"
+                (click)="toggleQueuePreview()"
+              >
+                <mat-icon aria-hidden="true">close</mat-icon>
+              </button>
+            </mat-card-header>
+            <mat-card-content class="tv-preview-content">
+              <p class="tv-preview-device">
+                <strong>{{ formSnapshot().deviceType | deviceLabel }}</strong>
+                <span> · {{ formSnapshot().deviceBrandModel || 'Device model pending' }}</span>
+              </p>
+              <p class="tv-preview-location">
+                <mat-icon aria-hidden="true">place</mat-icon>
+                <span>{{ formSnapshot().area || 'Area' }}, {{ formSnapshot().city || 'City' }}</span>
+              </p>
+              <p class="tv-preview-window">
+                <mat-icon aria-hidden="true">schedule</mat-icon>
+                @if (selectedSlot(); as slot) {
+                  <span>{{ slot.visitStart | shopWindow: slot.visitEnd: slot.timeZone }}</span>
+                } @else {
+                  <span>Select a visit window</span>
+                }
+              </p>
+
+              <mat-divider />
+
+              <h4 class="tv-preview-heading">Shared Problem Summary ({{ formSnapshot().reportedIssues?.length || 0 }})</h4>
+              <ul class="tv-preview-issues">
+                @for (issue of formSnapshot().reportedIssues ?? []; track $index) {
+                  <li>
+                    <span class="tv-preview-cat">{{ issue.category | issueCategoryLabel }}:</span>
+                    <span>{{ issue.symptom || 'No problem entered yet' }}</span>
+                  </li>
+                }
+              </ul>
+
+              <p class="tv-preview-hidden-note">
+                Hidden from queue: contact name, phone, email, street address, PIN code, access
+                instructions, and private issue notes.
+              </p>
+            </mat-card-content>
+          </mat-card>
+        </aside>
+      }
+    </div>
+  }
+</section>

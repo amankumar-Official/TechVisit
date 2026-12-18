@@ -1,0 +1,243 @@
+package com.techvisit.service;
+
+import com.techvisit.dto.job.AvailableJobCardDto;
+import com.techvisit.dto.job.JobDetailResponse;
+import com.techvisit.dto.job.JobSummaryDto;
+import com.techvisit.dto.job.TechnicianRefDto;
+import com.techvisit.dto.publicapi.PublicTrackResponse;
+import com.techvisit.entity.JobCard;
+import com.techvisit.entity.JobCardPart;
+import com.techvisit.entity.JobStatusHistory;
+import com.techvisit.entity.User;
+import com.techvisit.enums.Role;
+import com.techvisit.util.PricingCalculator;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+import org.springframework.stereotype.Component;
+
+/**
+ * Centralizes role-aware and privacy-safe DTO projections across public,
+ * technician, and admin endpoints.
+ */
+@Component
+public class JobMapper {
+
+    public String formatStaffReference(User technician) {
+        if (technician == null || technician.getId() == null) {
+            return null;
+        }
+        return String.format("TV-TECH-%04d", technician.getId());
+    }
+
+    public TechnicianRefDto toTechnicianRef(User technician) {
+        if (technician == null) {
+            return null;
+        }
+        return new TechnicianRefDto(
+                technician.getId(),
+                technician.getFullName(),
+                formatStaffReference(technician),
+                technician.getSpecialty()
+        );
+    }
+
+    public AvailableJobCardDto toAvailableDto(JobCard job) {
+        List<AvailableJobCardDto.AvailableQueueIssueDto> issues = job.getReportedIssues().stream()
+                .map(issue -> new AvailableJobCardDto.AvailableQueueIssueDto(issue.category(), issue.symptom()))
+                .toList();
+        return new AvailableJobCardDto(
+                job.getId(),
+                job.getJobNumber(),
+                job.getDeviceType(),
+                job.getDeviceBrandModel(),
+                issues,
+                job.getArea(),
+                job.getCity(),
+                job.getVisitStart(),
+                job.getVisitEnd(),
+                job.getVersion()
+        );
+    }
+
+    public JobSummaryDto toSummaryDto(JobCard job, Role viewerRole) {
+        boolean isAdmin = viewerRole == Role.ADMIN;
+        boolean includeTechPrivate = JobStatusPolicy.isActiveAssigned(job.getStatus());
+        String contactName = (isAdmin || includeTechPrivate) ? job.getContactName() : null;
+        String customerPhone = isAdmin ? job.getCustomer().getPhone() : null;
+
+        return new JobSummaryDto(
+                job.getId(),
+                job.getJobNumber(),
+                job.getDeviceType(),
+                job.getDeviceBrandModel(),
+                job.getStatus(),
+                job.getArea(),
+                job.getCity(),
+                job.getVisitStart(),
+                job.getVisitEnd(),
+                toTechnicianRef(job.getTechnician()),
+                contactName,
+                customerPhone,
+                job.getReportedIssues().size(),
+                job.getEstimatedCost(),
+                job.getTotalCost(),
+                job.getCreatedAt(),
+                job.getUpdatedAt(),
+                job.getVersion()
+        );
+    }
+
+    public JobDetailResponse toDetailDto(
+            JobCard job,
+            List<JobCardPart> parts,
+            List<JobStatusHistory> history,
+            Role viewerRole
+    ) {
+        boolean includePrivate = viewerRole == Role.ADMIN || JobStatusPolicy.isActiveAssigned(job.getStatus());
+        PricingCalculator.Breakdown billing = PricingCalculator.calculateForJob(job, parts);
+
+        List<JobDetailResponse.JobDetailIssueDto> issueDtos = job.getReportedIssues().stream()
+                .map(issue -> new JobDetailResponse.JobDetailIssueDto(
+                        issue.issueId(),
+                        issue.category(),
+                        issue.symptom(),
+                        includePrivate ? issue.privateDetails() : null,
+                        issue.outcome(),
+                        issue.resolution()
+                ))
+                .toList();
+
+        List<JobDetailResponse.JobCardPartDto> partDtos = parts.stream()
+                .map(part -> new JobDetailResponse.JobCardPartDto(
+                        part.getId(),
+                        part.getSparePart().getId(),
+                        part.getPartNameAtUse(),
+                        part.getSkuAtUse(),
+                        part.getQuantityUsed(),
+                        part.getUnitPriceAtUse(),
+                        part.getUnitPriceAtUse()
+                                .multiply(BigDecimal.valueOf(part.getQuantityUsed()))
+                                .setScale(2, RoundingMode.HALF_UP),
+                        part.getAddedAt()
+                ))
+                .toList();
+
+        List<JobDetailResponse.JobTimelineEventDto> timelineDtos = history.stream()
+                .map(evt -> new JobDetailResponse.JobTimelineEventDto(
+                        evt.getId(),
+                        evt.getEventType(),
+                        evt.getStatus(),
+                        evt.getNote(),
+                        evt.isInternalOnly(),
+                        evt.getActorType(),
+                        evt.getUpdatedBy() != null ? evt.getUpdatedBy().getFullName() : null,
+                        evt.getChangedAt()
+                ))
+                .toList();
+
+        return new JobDetailResponse(
+                job.getId(),
+                job.getJobNumber(),
+                job.getStatus(),
+                job.getDeviceType(),
+                job.getDeviceBrandModel(),
+                includePrivate ? job.getSerialOrImei() : null,
+                job.getArea(),
+                job.getCity(),
+                includePrivate ? job.getPostalCode() : null,
+                includePrivate ? job.getAddressLine() : null,
+                includePrivate ? job.getVisitInstructions() : null,
+                includePrivate ? job.getContactName() : null,
+                includePrivate ? job.getCustomer().getName() : null,
+                includePrivate ? job.getCustomer().getPhone() : null,
+                includePrivate ? job.getCustomer().getEmail() : null,
+                job.getVisitStart(),
+                job.getVisitEnd(),
+                job.getAcceptedAt(),
+                job.getFirstDepartedAt(),
+                job.getCompletedAt(),
+                toTechnicianRef(job.getTechnician()),
+                issueDtos,
+                job.getDiagnosis(),
+                job.getEstimatedCost(),
+                job.getEstimateApprovedAt(),
+                job.getEstimateDecision(),
+                partDtos,
+                billing.partsSubtotal(),
+                billing.laborCharge(),
+                job.getTaxPercent(),
+                billing.taxAmount(),
+                billing.totalCost(),
+                billing.advancePaid(),
+                billing.balanceDue(),
+                job.getClosingSummary(),
+                timelineDtos,
+                job.getCreatedAt(),
+                job.getUpdatedAt(),
+                job.getVersion()
+        );
+    }
+
+    public PublicTrackResponse toPublicTrackDto(
+            JobCard job,
+            List<JobCardPart> parts,
+            List<JobStatusHistory> publicHistory
+    ) {
+        PricingCalculator.Breakdown billing = PricingCalculator.calculateForJob(job, parts);
+
+        PublicTrackResponse.PublicTechnicianDto techDto = job.getTechnician() == null
+                ? null
+                : new PublicTrackResponse.PublicTechnicianDto(
+                        job.getTechnician().getFullName(),
+                        formatStaffReference(job.getTechnician())
+                );
+
+        List<PublicTrackResponse.PublicIssueDto> issues = job.getReportedIssues().stream()
+                .map(issue -> new PublicTrackResponse.PublicIssueDto(
+                        issue.issueId(),
+                        issue.category(),
+                        issue.symptom(),
+                        issue.outcome(),
+                        issue.resolution()
+                ))
+                .toList();
+
+        List<PublicTrackResponse.PublicTimelineEventDto> timeline = publicHistory.stream()
+                .map(evt -> new PublicTrackResponse.PublicTimelineEventDto(
+                        evt.getStatus(),
+                        evt.getNote(),
+                        evt.getChangedAt()
+                ))
+                .toList();
+
+        boolean canCancel = JobStatusPolicy.canCancelBeforeDeparture(
+                job.getStatus(),
+                job.getFirstDepartedAt()
+        );
+
+        return new PublicTrackResponse(
+                job.getJobNumber(),
+                job.getDeviceType(),
+                job.getDeviceBrandModel(),
+                job.getStatus(),
+                canCancel,
+                job.getVisitStart(),
+                job.getVisitEnd(),
+                techDto,
+                issues,
+                job.getEstimatedCost(),
+                job.getEstimateApprovedAt(),
+                job.getEstimateDecision(),
+                job.getClosingSummary(),
+                billing.partsSubtotal(),
+                billing.laborCharge(),
+                billing.taxAmount(),
+                billing.totalCost(),
+                billing.advancePaid(),
+                billing.balanceDue(),
+                timeline,
+                job.getUpdatedAt()
+        );
+    }
+}

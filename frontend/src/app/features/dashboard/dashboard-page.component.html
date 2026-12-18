@@ -1,0 +1,193 @@
+<section class="tv-page-container tv-dashboard-page">
+  <header class="tv-dash-header">
+    <div>
+      <h1>Service Center Dashboard</h1>
+      <p>Monitor open requests, active technician visits, stock alerts, and revenue.</p>
+    </div>
+    <div class="tv-dash-actions">
+      <button mat-stroked-button type="button" (click)="refreshAll()">
+        <mat-icon aria-hidden="true">refresh</mat-icon>
+        <span>Refresh</span>
+      </button>
+      <a mat-stroked-button routerLink="/inventory">
+        <mat-icon aria-hidden="true">inventory_2</mat-icon>
+        <span>Inventory</span>
+      </a>
+      <a mat-flat-button color="primary" routerLink="/job-cards/new">
+        <mat-icon aria-hidden="true">add_call</mat-icon>
+        <span>New Phone Booking</span>
+      </a>
+    </div>
+  </header>
+
+  @if (summary(); as kpi) {
+    <div class="tv-kpi-grid" aria-label="Service center metrics">
+      <mat-card appearance="outlined" class="tv-kpi-card">
+        <span class="tv-kpi-label">Open Requests</span>
+        <strong class="tv-kpi-val">{{ kpi.pendingJobs }}</strong>
+      </mat-card>
+      <mat-card appearance="outlined" class="tv-kpi-card">
+        <span class="tv-kpi-label">Overdue Unclaimed</span>
+        <strong class="tv-kpi-val">{{ kpi.expiredOpenJobs }}</strong>
+      </mat-card>
+      <mat-card appearance="outlined" class="tv-kpi-card">
+        <span class="tv-kpi-label">Active Visits</span>
+        <strong class="tv-kpi-val">{{ kpi.inProgressJobs }}</strong>
+      </mat-card>
+      <mat-card appearance="outlined" class="tv-kpi-card">
+        <span class="tv-kpi-label">Completed Today</span>
+        <strong class="tv-kpi-val">{{ kpi.repairedToday }}</strong>
+      </mat-card>
+      <mat-card appearance="outlined" class="tv-kpi-card">
+        <span class="tv-kpi-label">Unresolved Cases</span>
+        <strong class="tv-kpi-val">{{ kpi.unresolvedJobs }}</strong>
+      </mat-card>
+      <mat-card appearance="outlined" class="tv-kpi-card" [class.tv-kpi-card--alert]="kpi.lowStockPartsCount > 0">
+        <span class="tv-kpi-label">Low Stock Parts</span>
+        <strong class="tv-kpi-val">{{ kpi.lowStockPartsCount }}</strong>
+      </mat-card>
+      <mat-card appearance="outlined" class="tv-kpi-card">
+        <span class="tv-kpi-label">Closed Invoice Value</span>
+        <strong class="tv-kpi-val">{{ kpi.totalRevenue | inr }}</strong>
+      </mat-card>
+    </div>
+  }
+
+  <mat-card appearance="outlined">
+    <mat-card-header class="tv-card-header-row">
+      <mat-card-title>Technician Accounts</mat-card-title>
+      <button mat-stroked-button color="primary" type="button" (click)="openCreateTechnicianDialog()">
+        <mat-icon aria-hidden="true">person_add</mat-icon>
+        <span>Add Technician</span>
+      </button>
+    </mat-card-header>
+    <mat-card-content class="tv-tech-grid">
+      @for (tech of technicians(); track tech.id) {
+        <div class="tv-tech-card">
+          <div>
+            <strong>{{ tech.fullName }}</strong>
+            <div class="tv-subcell">{{ tech.specialty || 'General Electronics' }}</div>
+          </div>
+          <div class="tv-tech-controls">
+            <span class="tv-tech-pill" [class.tv-tech-pill--inactive]="!tech.active">
+              {{ tech.active ? 'Active' : 'Inactive' }}
+            </span>
+            <button
+              mat-button
+              type="button"
+              [disabled]="togglingTechId() === tech.id"
+              (click)="toggleTechnicianActive(tech)"
+            >
+              {{ tech.active ? 'Deactivate' : 'Activate' }}
+            </button>
+          </div>
+        </div>
+      }
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card appearance="outlined">
+    <mat-card-header>
+      <mat-card-title>All Job Cards</mat-card-title>
+    </mat-card-header>
+    <mat-card-content class="tv-table-section">
+      <form [formGroup]="filterForm" (ngSubmit)="applyFilters()" class="tv-filter-bar">
+        <mat-form-field appearance="outline">
+          <mat-label>Status Filter</mat-label>
+          <mat-select formControlName="status" aria-label="Filter jobs by status">
+            <mat-option value="">All Statuses</mat-option>
+            @for (st of statusOptions; track st.value) {
+              <mat-option [value]="st.value">{{ st.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="tv-search-field">
+          <mat-label>Search Job #, Device, Area, Customer or Tech</mat-label>
+          <input matInput formControlName="search" placeholder="TV-2026-0001" />
+        </mat-form-field>
+
+        <div class="tv-filter-btns">
+          <button mat-flat-button color="primary" type="submit">Filter</button>
+          <button mat-button type="button" (click)="clearFilters()">Reset</button>
+        </div>
+      </form>
+
+      @if (jobs().length === 0) {
+        <p class="tv-empty-msg">No job cards found matching the selected filters.</p>
+      } @else {
+        <div class="tv-table-scroll">
+          <table mat-table [dataSource]="jobs()" class="tv-jobs-table">
+            <ng-container matColumnDef="jobNumber">
+              <th mat-header-cell *matHeaderCellDef>Job #</th>
+              <td mat-cell *matCellDef="let row" class="tv-job-num-cell"><strong>{{ row.jobNumber }}</strong></td>
+            </ng-container>
+
+            <ng-container matColumnDef="device">
+              <th mat-header-cell *matHeaderCellDef>Device</th>
+              <td mat-cell *matCellDef="let row">
+                {{ row.deviceBrandModel }}
+                <div class="tv-subcell">
+                  {{ row.deviceType | deviceLabel }} ({{ row.issueCount }} {{ row.issueCount === 1 ? 'issue' : 'issues' }})
+                </div>
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="contact">
+              <th mat-header-cell *matHeaderCellDef>Customer</th>
+              <td mat-cell *matCellDef="let row">
+                {{ row.contactName || '—' }}
+                <div class="tv-subcell">{{ row.customerPhone || '' }}</div>
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="location">
+              <th mat-header-cell *matHeaderCellDef>Area</th>
+              <td mat-cell *matCellDef="let row">{{ row.area }}, {{ row.city }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="window">
+              <th mat-header-cell *matHeaderCellDef>Visit Window</th>
+              <td mat-cell *matCellDef="let row">{{ row.visitStart | shopWindow: row.visitEnd }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="technician">
+              <th mat-header-cell *matHeaderCellDef>Technician</th>
+              <td mat-cell *matCellDef="let row">{{ row.technician?.displayName || 'Open Queue' }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="status">
+              <th mat-header-cell *matHeaderCellDef>Status</th>
+              <td mat-cell *matCellDef="let row">
+                <app-status-badge [jobStatus]="row.status" />
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="totalCost">
+              <th mat-header-cell *matHeaderCellDef>Total</th>
+              <td mat-cell *matCellDef="let row">{{ row.totalCost | inr }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="actions">
+              <th mat-header-cell *matHeaderCellDef>View</th>
+              <td mat-cell *matCellDef="let row">
+                <a mat-stroked-button [routerLink]="['/job-cards', row.id]">Details</a>
+              </td>
+            </ng-container>
+
+            <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+            <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+          </table>
+        </div>
+
+        <mat-paginator
+          [length]="totalElements()"
+          [pageIndex]="pageIndex()"
+          [pageSize]="pageSize()"
+          [pageSizeOptions]="[10, 20, 50]"
+          (page)="onPageChange($event)"
+        />
+      }
+    </mat-card-content>
+  </mat-card>
+</section>

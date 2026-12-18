@@ -1,0 +1,91 @@
+@use '@angular/material' as mat;
+@import 'material-icons/iconfont/material-icons.css';
+
+html {
+  height: 100%;
+  @include mat.theme((
+    color: (
+      theme-type: light,
+      primary: mat.$azure-palette,
+      tertiary: mat.$cyan-palette,
+    ),
+    typography: (
+      plain-family: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+      brand-family: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    ),
+    density: 0,
+  ));
+}
+
+body {
+  margin: 0;
+  min-height: 100%;
+  background-color: #f4f7fa;
+  color: #152232;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.tv-snackbar-success {
+  --mdc-snackbar-container-color: #14532d;
+  --mdc-snackbar-supporting-text-color: #ffffff;
+}
+
+.tv-snackbar-error {
+  --mdc-snackbar-container-color: #991b1b;
+  --mdc-snackbar-supporting-text-color: #ffffff;
+}
+
+.tv-page-container {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+
+@media (max-width: 600px) {
+  .tv-page-container {
+    padding: 16px 12px;
+  }
+}
+
+@media print {
+  .tv-toolbar,
+  .tv-sidenav,
+  .tv-global-progress,
+  .tv-print-hide,
+  .cdk-overlay-container {
+    display: none !important;
+  }
+
+  body,
+  .tv-app-frame,
+  .tv-sidenav-container,
+  .tv-main-content {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  .mat-drawer-content {
+    margin-left: 0 !important;
+  }
+
+  .tv-page-container {
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 12px !important;
+  }
+
+  .tv-confirmation-card {
+    margin: 0 !important;
+    max-width: 100% !important;
+    box-shadow: none !important;
+  }
+}

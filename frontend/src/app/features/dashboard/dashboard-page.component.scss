@@ -1,0 +1,150 @@
+.tv-dashboard-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tv-dash-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.tv-dash-header h1 {
+  margin: 0 0 4px;
+  font-size: 1.7rem;
+  color: #0f2942;
+}
+
+.tv-dash-header p {
+  margin: 0;
+  color: #475569;
+}
+
+.tv-dash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tv-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 12px;
+}
+
+.tv-kpi-card {
+  padding: 14px;
+}
+
+.tv-kpi-card--alert {
+  border-color: #fca5a5;
+  background: #fef2f2;
+}
+
+.tv-kpi-label {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.tv-kpi-val {
+  font-size: 1.2rem;
+  color: #0f2942;
+}
+
+.tv-card-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tv-tech-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.tv-tech-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.tv-tech-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tv-tech-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.tv-tech-pill--inactive {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.tv-table-section {
+  padding-top: 14px;
+}
+
+.tv-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.tv-search-field {
+  flex: 1 1 260px;
+}
+
+.tv-filter-btns {
+  display: flex;
+  gap: 8px;
+  padding-bottom: 20px;
+}
+
+.tv-table-scroll {
+  overflow-x: auto;
+}
+
+.tv-jobs-table {
+  width: 100%;
+  min-width: 820px;
+}
+
+.tv-job-num-cell {
+  white-space: nowrap;
+}
+
+.tv-subcell {
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.tv-empty-msg {
+  padding: 20px;
+  text-align: center;
+  color: #64748b;
+}

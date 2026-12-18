@@ -1,0 +1,207 @@
+<section class="tv-page-container tv-workbench-page">
+  <header class="tv-workbench-header">
+    <div>
+      <h1>Technician Workbench</h1>
+      <p>Browse open neighborhood requests or manage your accepted visits.</p>
+    </div>
+    <button mat-stroked-button type="button" (click)="refreshAll()">
+      <mat-icon aria-hidden="true">refresh</mat-icon>
+      <span>Refresh Lists</span>
+    </button>
+  </header>
+
+  @if (conflictBanner(); as conflictMsg) {
+    <div class="tv-conflict-banner" role="alert">
+      <mat-icon aria-hidden="true">warning_amber</mat-icon>
+      <span>{{ conflictMsg }}</span>
+      <button mat-button type="button" (click)="conflictBanner.set(null)">Dismiss</button>
+    </div>
+  }
+
+  <mat-tab-group
+    [(selectedIndex)]="selectedTabIndex"
+    animationDuration="150ms"
+    aria-label="Technician job queues"
+  >
+    <mat-tab>
+      <ng-template mat-tab-label>
+        <span>Available Requests ({{ availableTotal() }})</span>
+      </ng-template>
+
+      <div class="tv-tab-body">
+        <form [formGroup]="availableFilterForm" (ngSubmit)="applyAvailableFilters()" class="tv-filter-bar">
+          <mat-form-field appearance="outline">
+            <mat-label>Area Filter</mat-label>
+            <input matInput formControlName="area" placeholder="e.g. Indiranagar" />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Device Type</mat-label>
+            <mat-select formControlName="deviceType" aria-label="Filter by device type">
+              <mat-option value="">All Devices</mat-option>
+              @for (opt of deviceTypes; track opt.value) {
+                <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <div class="tv-filter-actions">
+            <button mat-flat-button color="primary" type="submit">Apply</button>
+            <button mat-button type="button" (click)="clearAvailableFilters()">Clear</button>
+          </div>
+        </form>
+
+        @if (availableJobs().length === 0) {
+          <mat-card appearance="outlined" class="tv-empty-card">
+            <mat-card-content>
+              <p>No open repair requests match your current filters.</p>
+            </mat-card-content>
+          </mat-card>
+        } @else {
+          <div class="tv-cards-grid">
+            @for (job of availableJobs(); track job.id) {
+              <mat-card appearance="outlined" class="tv-job-card">
+                <mat-card-header>
+                  <mat-card-title>{{ job.jobNumber }} · {{ job.deviceBrandModel }}</mat-card-title>
+                  <mat-card-subtitle>
+                    {{ job.deviceType | deviceLabel }} · {{ job.area }}, {{ job.city }}
+                  </mat-card-subtitle>
+                </mat-card-header>
+
+                <mat-card-content class="tv-job-card__body">
+                  <p class="tv-window-row">
+                    <mat-icon aria-hidden="true">schedule</mat-icon>
+                    <span>{{ job.visitStart | shopWindow: job.visitEnd }}</span>
+                  </p>
+
+                  <h3 class="tv-symptoms-heading">Reported Problems ({{ job.issues.length }})</h3>
+                  <ul class="tv-symptoms-list">
+                    @for (issue of job.issues; track $index) {
+                      <li>
+                        <strong>{{ issue.category | issueCategoryLabel }}:</strong>
+                        <span>{{ issue.symptom }}</span>
+                      </li>
+                    }
+                  </ul>
+                </mat-card-content>
+
+                <mat-card-actions align="end">
+                  <button
+                    mat-flat-button
+                    color="primary"
+                    type="button"
+                    [disabled]="acceptingJobId() === job.id"
+                    (click)="acceptVisit(job)"
+                  >
+                    <mat-icon aria-hidden="true">check_circle</mat-icon>
+                    <span>{{ acceptingJobId() === job.id ? 'Accepting...' : 'Accept Visit' }}</span>
+                  </button>
+                </mat-card-actions>
+              </mat-card>
+            }
+          </div>
+
+          <mat-paginator
+            [length]="availableTotal()"
+            [pageIndex]="availablePage()"
+            [pageSize]="availableSize()"
+            [pageSizeOptions]="[10, 20, 50]"
+            (page)="onAvailablePageChange($event)"
+          />
+        }
+      </div>
+    </mat-tab>
+
+    <mat-tab>
+      <ng-template mat-tab-label>
+        <span>My Visits ({{ myVisitsTotal() }})</span>
+      </ng-template>
+
+      <div class="tv-tab-body">
+        <form [formGroup]="myVisitsFilterForm" (ngSubmit)="applyMyVisitsFilters()" class="tv-filter-bar">
+          <mat-form-field appearance="outline">
+            <mat-label>Status</mat-label>
+            <mat-select formControlName="status" aria-label="Filter my visits by status">
+              <mat-option value="">All My Visits</mat-option>
+              @for (st of visitStatuses; track st.value) {
+                <mat-option [value]="st.value">{{ st.label }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Search Job # or Model</mat-label>
+            <input matInput formControlName="search" placeholder="TV-2026-0001 or ThinkPad" />
+          </mat-form-field>
+
+          <div class="tv-filter-actions">
+            <button mat-flat-button color="primary" type="submit">Filter</button>
+          </div>
+        </form>
+
+        @if (myVisits().length === 0) {
+          <mat-card appearance="outlined" class="tv-empty-card">
+            <mat-card-content>
+              <p>You have no assigned visits matching this filter yet.</p>
+            </mat-card-content>
+          </mat-card>
+        } @else {
+          <div class="tv-cards-grid">
+            @for (visit of myVisits(); track visit.id) {
+              <mat-card
+                appearance="outlined"
+                class="tv-job-card"
+                [class.tv-job-card--highlighted]="recentlyAcceptedId() === visit.id"
+              >
+                <mat-card-header class="tv-visit-header">
+                  <mat-card-title>{{ visit.jobNumber }} · {{ visit.deviceBrandModel }}</mat-card-title>
+                  <mat-card-subtitle>
+                    {{ visit.deviceType | deviceLabel }} · {{ visit.area }}, {{ visit.city }}
+                  </mat-card-subtitle>
+                  <div class="tv-visit-badge">
+                    <app-status-badge [jobStatus]="visit.status" />
+                  </div>
+                </mat-card-header>
+
+                <mat-card-content class="tv-job-card__body">
+                  <p class="tv-window-row">
+                    <mat-icon aria-hidden="true">schedule</mat-icon>
+                    <span>{{ visit.visitStart | shopWindow: visit.visitEnd }}</span>
+                  </p>
+                  @if (visit.contactName) {
+                    <p class="tv-meta-row">
+                      <mat-icon aria-hidden="true">person</mat-icon>
+                      <span>Contact: {{ visit.contactName }}</span>
+                    </p>
+                  }
+                  <p class="tv-meta-row">
+                    <mat-icon aria-hidden="true">list_alt</mat-icon>
+                    <span>
+                      {{ visit.issueCount }} reported {{ visit.issueCount === 1 ? 'issue' : 'issues' }} ·
+                      Total {{ visit.totalCost | inr }}
+                    </span>
+                  </p>
+                </mat-card-content>
+
+                <mat-card-actions align="end">
+                  <a mat-flat-button color="primary" [routerLink]="['/job-cards', visit.id]">
+                    <mat-icon aria-hidden="true">open_in_new</mat-icon>
+                    <span>Open Visit</span>
+                  </a>
+                </mat-card-actions>
+              </mat-card>
+            }
+          </div>
+
+          <mat-paginator
+            [length]="myVisitsTotal()"
+            [pageIndex]="myVisitsPage()"
+            [pageSize]="myVisitsSize()"
+            [pageSizeOptions]="[10, 20, 50]"
+            (page)="onMyVisitsPageChange($event)"
+          />
+        }
+      </div>
+    </mat-tab>
+  </mat-tab-group>
+</section>

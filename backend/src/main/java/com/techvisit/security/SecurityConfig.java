@@ -1,0 +1,138 @@
+package com.techvisit.security;
+
+import com.techvisit.config.TechVisitProperties;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+@Configuration
+@EnableWebSecurity
+@EnableMethodSecurity
+@RequiredArgsConstructor
+public class SecurityConfig {
+
+    private final TechVisitProperties properties;
+    private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final RateLimitingFilter rateLimitingFilter;
+    private final RestAuthenticationEntryPoint authenticationEntryPoint;
+    private final RestAccessDeniedHandler accessDeniedHandler;
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+        http
+                .csrf(AbstractHttpConfigurer::disable)
+                .cors(Customizer.withDefaults())
+                .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(eh -> eh
+                        .authenticationEntryPoint(authenticationEntryPoint)
+                        .accessDeniedHandler(accessDeniedHandler)
+                )
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/api/public/slots").permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/api/public/track/*").permitAll();
+                    auth.requestMatchers(HttpMethod.POST, "/api/public/track/*/cancel").permitAll();
+                    auth.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll();
+                    auth.requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll();
+
+                    // Customer-only booking & self-service endpoints
+                    auth.requestMatchers(HttpMethod.POST, "/api/public/requests").hasRole("CUSTOMER");
+                    auth.requestMatchers("/api/customer/**").hasRole("CUSTOMER");
+
+                    // Technician-only job workflow endpoints
+                    auth.requestMatchers(HttpMethod.GET, "/api/job-cards/available").hasRole("TECHNICIAN");
+                    auth.requestMatchers(HttpMethod.POST, "/api/job-cards/*/accept").hasRole("TECHNICIAN");
+                    auth.requestMatchers(HttpMethod.PATCH, "/api/job-cards/*/status").hasRole("TECHNICIAN");
+                    auth.requestMatchers(HttpMethod.POST, "/api/job-cards/*/quote").hasRole("TECHNICIAN");
+                    auth.requestMatchers(HttpMethod.PATCH, "/api/job-cards/*/issues/*").hasRole("TECHNICIAN");
+                    auth.requestMatchers(HttpMethod.POST, "/api/job-cards/*/parts").hasRole("TECHNICIAN");
+                    auth.requestMatchers(HttpMethod.POST, "/api/job-cards/*/revisit").hasRole("TECHNICIAN");
+                    auth.requestMatchers(HttpMethod.POST, "/api/job-cards/*/close").hasRole("TECHNICIAN");
+
+                    // Shared Staff endpoints (fine-grained assignment checks enforced in service layer)
+                    auth.requestMatchers(HttpMethod.GET, "/api/job-cards").hasAnyRole("ADMIN", "TECHNICIAN");
+                    auth.requestMatchers(HttpMethod.GET, "/api/job-cards/*").hasAnyRole("ADMIN", "TECHNICIAN");
+                    auth.requestMatchers(HttpMethod.POST, "/api/job-cards/*/release").hasAnyRole("ADMIN", "TECHNICIAN");
+                    auth.requestMatchers(HttpMethod.GET, "/api/spare-parts").hasAnyRole("ADMIN", "TECHNICIAN");
+
+                    // Admin-only endpoints
+                    auth.requestMatchers(HttpMethod.GET, "/api/dashboard/summary").hasRole("ADMIN");
+                    auth.requestMatchers("/api/users/technicians", "/api/users/technicians/**").hasRole("ADMIN");
+                    auth.requestMatchers(HttpMethod.POST, "/api/customers/lookup").hasRole("ADMIN");
+                    auth.requestMatchers(HttpMethod.POST, "/api/job-cards").hasRole("ADMIN");
+                    auth.requestMatchers(HttpMethod.POST, "/api/job-cards/*/cancel").hasRole("ADMIN");
+                    auth.requestMatchers(HttpMethod.PATCH, "/api/job-cards/*/schedule").hasRole("ADMIN");
+                    auth.requestMatchers(HttpMethod.POST, "/api/job-cards/*/tracking-code").hasRole("ADMIN");
+                    auth.requestMatchers(HttpMethod.GET, "/api/job-cards/*/invoice").hasRole("ADMIN");
+                    auth.requestMatchers(HttpMethod.POST, "/api/spare-parts").hasRole("ADMIN");
+                    auth.requestMatchers(HttpMethod.PUT, "/api/spare-parts/*").hasRole("ADMIN");
+
+                    auth.anyRequest().authenticated();
+                })
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(rateLimitingFilter, JwtAuthenticationFilter.class);
+
+        return http.build();
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+
+    @Bean
+    public AuthenticationManager authenticationManager(AuthenticationConfiguration configuration) throws Exception {
+        return configuration.getAuthenticationManager();
+    }
+
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration config = new CorsConfiguration();
+        List<String> trimmedOrigins = properties.getCors().getAllowedOrigins().stream()
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+        config.setAllowedOrigins(trimmedOrigins);
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Tracking-Code", "Idempotency-Key"));
+        config.setExposedHeaders(List.of("Content-Disposition", "Cache-Control"));
+        config.setAllowCredentials(false);
+        config.setMaxAge(3600L);
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/**", config);
+        return source;
+    }
+
+    @Bean
+    public FilterRegistrationBean<JwtAuthenticationFilter> disableJwtAutoRegistration(JwtAuthenticationFilter filter) {
+        FilterRegistrationBean<JwtAuthenticationFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
+    @Bean
+    public FilterRegistrationBean<RateLimitingFilter> disableRateLimitAutoRegistration(RateLimitingFilter filter) {
+        FilterRegistrationBean<RateLimitingFilter> registration = new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+}

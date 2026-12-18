@@ -1,0 +1,102 @@
+<div class="tv-app-frame">
+  <mat-toolbar color="primary" class="tv-toolbar">
+    @if (showStaffShell() || isHandset()) {
+      <button
+        mat-icon-button
+        type="button"
+        class="tv-menu-btn"
+        aria-label="Toggle navigation menu"
+        [attr.aria-expanded]="drawerOpened()"
+        (click)="toggleDrawer()"
+      >
+        <mat-icon aria-hidden="true">menu</mat-icon>
+      </button>
+    }
+
+    <a class="tv-brand" [routerLink]="authService.defaultLandingRoute()" aria-label="TechVisit Home">
+      <mat-icon aria-hidden="true">build_circle</mat-icon>
+      <span>{{ config.appName }}</span>
+    </a>
+
+    @if (!isHandset()) {
+      <nav class="tv-top-nav" aria-label="Primary navigation">
+        @for (link of navigation.visibleLinks(); track link.route) {
+          <a
+            mat-button
+            [routerLink]="link.route"
+            routerLinkActive="tv-active-nav"
+            [routerLinkActiveOptions]="{ exact: link.route === '/' }"
+          >
+            <mat-icon aria-hidden="true">{{ link.icon }}</mat-icon>
+            <span>{{ link.label }}</span>
+          </a>
+        }
+      </nav>
+    }
+
+    <span class="tv-toolbar-spacer"></span>
+
+    @if (authService.session(); as staff) {
+      <div class="tv-staff-controls">
+        <span class="tv-staff-badge" [attr.aria-label]="'Signed in as ' + staff.fullName + ' (' + staff.role + ')'">
+          <span class="tv-staff-role">{{ isHandset() && staff.role === 'TECHNICIAN' ? 'TECH' : staff.role }}</span>
+          @if (!isHandset()) {
+            <span class="tv-staff-name">{{ staff.fullName }}</span>
+          }
+        </span>
+        <button
+          mat-stroked-button
+          type="button"
+          class="tv-logout-btn"
+          aria-label="Logout"
+          (click)="onLogout()"
+        >
+          <mat-icon aria-hidden="true">logout</mat-icon>
+          @if (!isHandset()) {
+            <span>Logout</span>
+          }
+        </button>
+      </div>
+    }
+  </mat-toolbar>
+
+  @if (loadingService.isLoading()) {
+    <mat-progress-bar
+      mode="indeterminate"
+      class="tv-global-progress"
+      aria-label="Loading server request"
+    ></mat-progress-bar>
+  }
+
+  <mat-sidenav-container class="tv-sidenav-container">
+    <mat-sidenav
+      #drawer
+      class="tv-sidenav"
+      [mode]="isHandset() ? 'over' : 'side'"
+      [opened]="drawerOpened()"
+      (openedChange)="onDrawerOpenedChange($event)"
+      [attr.aria-label]="showStaffShell() ? 'Staff navigation drawer' : 'Navigation drawer'"
+    >
+      <mat-nav-list>
+        @for (link of navigation.visibleLinks(); track link.route) {
+          <a
+            mat-list-item
+            [routerLink]="link.route"
+            routerLinkActive="tv-active-drawer"
+            [routerLinkActiveOptions]="{ exact: link.route === '/' }"
+            (click)="closeDrawerOnMobile()"
+          >
+            <mat-icon matListItemIcon aria-hidden="true">{{ link.icon }}</mat-icon>
+            <span matListItemTitle>{{ link.label }}</span>
+          </a>
+        }
+      </mat-nav-list>
+    </mat-sidenav>
+
+    <mat-sidenav-content class="tv-main-content">
+      <main id="main-content" tabindex="-1">
+        <router-outlet />
+      </main>
+    </mat-sidenav-content>
+  </mat-sidenav-container>
+</div>

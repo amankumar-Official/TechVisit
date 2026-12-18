@@ -1,0 +1,244 @@
+<section class="tv-page-container tv-login-wrapper">
+  <mat-card appearance="outlined" class="tv-login-card">
+    <div class="tv-login-header">
+      <mat-icon class="tv-brand-avatar" aria-hidden="true">build_circle</mat-icon>
+      <h1 class="tv-login-title">
+        {{ isRegisterMode() ? 'Create Customer Account' : 'Welcome to TechVisit' }}
+      </h1>
+    </div>
+
+    <mat-card-content>
+      @if (!isRegisterMode()) {
+        <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="tv-login-form" novalidate>
+          @if (loginError(); as errMsg) {
+            <div class="tv-error-banner" role="alert">
+              <mat-icon aria-hidden="true">error_outline</mat-icon>
+              <span>{{ errMsg }}</span>
+            </div>
+          }
+
+          <mat-form-field appearance="outline">
+            <mat-label>Email Address</mat-label>
+            <input
+              matInput
+              type="email"
+              formControlName="email"
+              placeholder="you@example.com"
+              autocomplete="username"
+            />
+            @if (loginForm.controls.email.hasError('required')) {
+              <mat-error>Email is required.</mat-error>
+            } @else if (loginForm.controls.email.hasError('email')) {
+              <mat-error>Enter a valid email address.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Password</mat-label>
+            <input
+              matInput
+              [type]="hidePassword() ? 'password' : 'text'"
+              formControlName="password"
+              autocomplete="current-password"
+            />
+            <button
+              mat-icon-button
+              matSuffix
+              type="button"
+              (click)="hidePassword.set(!hidePassword())"
+              [attr.aria-label]="hidePassword() ? 'Show password' : 'Hide password'"
+            >
+              <mat-icon aria-hidden="true">{{
+                hidePassword() ? 'visibility' : 'visibility_off'
+              }}</mat-icon>
+            </button>
+            @if (loginForm.controls.password.hasError('required')) {
+              <mat-error>Password is required.</mat-error>
+            }
+          </mat-form-field>
+
+          <button
+            mat-flat-button
+            color="primary"
+            type="submit"
+            class="tv-login-btn"
+            [disabled]="submitting()"
+          >
+            <mat-icon aria-hidden="true">login</mat-icon>
+            <span>{{ submitting() ? 'Signing In...' : 'Sign In' }}</span>
+          </button>
+
+          <p class="tv-switch-hint">
+            New customer?
+            <button
+              mat-button
+              type="button"
+              color="primary"
+              data-testid="switch-to-register-btn"
+              (click)="setRegisterMode(true)"
+            >
+              Create a free account
+            </button>
+          </p>
+        </form>
+      } @else {
+        <form
+          [formGroup]="registerForm"
+          (ngSubmit)="onRegisterSubmit()"
+          class="tv-login-form"
+          novalidate
+        >
+          @if (registerError(); as regErr) {
+            <div class="tv-error-banner" role="alert">
+              <mat-icon aria-hidden="true">error_outline</mat-icon>
+              <span>{{ regErr }}</span>
+            </div>
+          }
+
+          <mat-form-field appearance="outline">
+            <mat-label>Full Name</mat-label>
+            <input
+              matInput
+              formControlName="fullName"
+              placeholder="e.g. Ananya Sharma"
+              maxlength="120"
+              autocomplete="name"
+            />
+            @if (registerForm.controls.fullName.hasError('required')) {
+              <mat-error>Full name is required.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Mobile Number (India)</mat-label>
+            <input
+              matInput
+              formControlName="phone"
+              placeholder="9876543210 or +91 98765-43210"
+              maxlength="20"
+              autocomplete="tel"
+            />
+            <mat-hint>Used for your repair booking profile</mat-hint>
+            @if (registerForm.controls.phone.hasError('required')) {
+              <mat-error>Mobile number is required.</mat-error>
+            } @else if (registerForm.controls.phone.hasError('invalidIndianPhone')) {
+              <mat-error>Enter a valid 10-digit Indian mobile number.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Email Address</mat-label>
+            <input
+              matInput
+              type="email"
+              formControlName="email"
+              placeholder="you@example.com"
+              maxlength="180"
+              autocomplete="email"
+            />
+            @if (registerForm.controls.email.hasError('required')) {
+              <mat-error>Email address is required.</mat-error>
+            } @else if (registerForm.controls.email.hasError('email')) {
+              <mat-error>Enter a valid email address.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Password</mat-label>
+            <input
+              matInput
+              [type]="hideRegPassword() ? 'password' : 'text'"
+              formControlName="password"
+              autocomplete="new-password"
+            />
+            <button
+              mat-icon-button
+              matSuffix
+              type="button"
+              (click)="hideRegPassword.set(!hideRegPassword())"
+              [attr.aria-label]="hideRegPassword() ? 'Show password' : 'Hide password'"
+            >
+              <mat-icon aria-hidden="true">{{
+                hideRegPassword() ? 'visibility' : 'visibility_off'
+              }}</mat-icon>
+            </button>
+            @if (registerForm.controls.password.hasError('required')) {
+              <mat-error>Password is required.</mat-error>
+            } @else if (registerForm.controls.password.hasError('minlength')) {
+              <mat-error>Use at least 6 characters.</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Confirm Password</mat-label>
+            <input
+              matInput
+              [type]="hideRegPassword() ? 'password' : 'text'"
+              formControlName="confirmPassword"
+              autocomplete="new-password"
+            />
+            @if (registerForm.controls.confirmPassword.hasError('required')) {
+              <mat-error>Please confirm your password.</mat-error>
+            }
+          </mat-form-field>
+
+          @if (
+            registerForm.hasError('passwordMismatch') &&
+            registerForm.controls.confirmPassword.touched
+          ) {
+            <p class="tv-inline-mismatch" role="alert">Passwords do not match.</p>
+          }
+
+          <mat-form-field appearance="outline">
+            <mat-label>Previous Walk-In Job Number (Optional)</mat-label>
+            <input
+              matInput
+              formControlName="verificationJobNumber"
+              placeholder="e.g. TV-2026-0001 (only if linking a desk booking)"
+              maxlength="25"
+            />
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Previous Walk-In Tracking Code (Optional)</mat-label>
+            <input
+              matInput
+              formControlName="verificationTrackingCode"
+              placeholder="Required with Job Number if your mobile has a prior desk booking"
+              maxlength="100"
+            />
+          </mat-form-field>
+
+          <button
+            mat-flat-button
+            color="primary"
+            type="submit"
+            class="tv-login-btn"
+            [disabled]="registerSubmitting()"
+          >
+            <mat-icon aria-hidden="true">person_add</mat-icon>
+            <span>{{ registerSubmitting() ? 'Creating Account...' : 'Create Account' }}</span>
+          </button>
+
+          <p class="tv-switch-hint">
+            Already have an account?
+            <button
+              mat-button
+              type="button"
+              color="primary"
+              data-testid="switch-to-login-btn"
+              (click)="setRegisterMode(false)"
+            >
+              Sign In
+            </button>
+          </p>
+        </form>
+      }
+
+      <div class="tv-track-footer">
+        <span>Have a booking reference slip from our desk?</span>
+        <a mat-button routerLink="/track">Track by Reference &amp; Code</a>
+      </div>
+    </mat-card-content>
+  </mat-card>
+</section>
