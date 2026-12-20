@@ -9,6 +9,8 @@ import {
   RegisterCustomerRequest,
   RegisterCustomerResponse,
   Role,
+  SendEmailOtpRequest,
+  SendEmailOtpResponse,
 } from '../models';
 import { AppConfigService } from './app-config.service';
 
@@ -38,6 +40,13 @@ export class AuthService {
           role: res.role,
         });
       }),
+    );
+  }
+
+  sendRegistrationEmailOtp(request: SendEmailOtpRequest): Observable<SendEmailOtpResponse> {
+    return this.http.post<SendEmailOtpResponse>(
+      this.config.apiUrl('/auth/register/email-otp'),
+      request,
     );
   }
 

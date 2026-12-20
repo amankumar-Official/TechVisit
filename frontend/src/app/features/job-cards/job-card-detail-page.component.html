@@ -5,7 +5,12 @@
       <span>Back</span>
     </a>
     @if (job()) {
-      <button mat-stroked-button type="button" [disabled]="detailLoading()" (click)="refreshDetail()">
+      <button
+        mat-stroked-button
+        type="button"
+        [disabled]="detailLoading()"
+        (click)="refreshDetail()"
+      >
         <mat-icon aria-hidden="true">refresh</mat-icon>
         <span>Refresh</span>
       </button>
@@ -67,24 +72,30 @@
         }
       </mat-card-content>
 
-      @if (canReleaseBeforeDeparture() || canAdminCancel() || (authService.isAdmin() && isClosed())) {
+      @if (canReleaseBeforeDeparture() || canAdminCancel()) {
         <mat-card-actions class="tv-detail-actions">
           @if (canReleaseBeforeDeparture()) {
-            <button mat-stroked-button color="warn" type="button" [disabled]="adminActionSubmitting()" (click)="releaseToQueue()">
+            <button
+              mat-stroked-button
+              color="warn"
+              type="button"
+              [disabled]="adminActionSubmitting()"
+              (click)="releaseToQueue()"
+            >
               <mat-icon aria-hidden="true">undo</mat-icon>
               <span>Release Back to Open Queue</span>
             </button>
           }
           @if (canAdminCancel()) {
-            <button mat-stroked-button color="warn" type="button" [disabled]="adminActionSubmitting()" (click)="cancelByAdmin()">
+            <button
+              mat-stroked-button
+              color="warn"
+              type="button"
+              [disabled]="adminActionSubmitting()"
+              (click)="cancelByAdmin()"
+            >
               <mat-icon aria-hidden="true">cancel</mat-icon>
               <span>Cancel Job Card</span>
-            </button>
-          }
-          @if (authService.isAdmin() && isClosed()) {
-            <button mat-flat-button color="primary" type="button" [disabled]="downloadingInvoice()" (click)="downloadInvoice()">
-              <mat-icon aria-hidden="true">picture_as_pdf</mat-icon>
-              <span>{{ downloadingInvoice() ? 'Downloading...' : 'Download PDF Invoice' }}</span>
             </button>
           }
         </mat-card-actions>
@@ -95,7 +106,9 @@
       <mat-card appearance="outlined" class="tv-rotated-card">
         <mat-card-content class="tv-rotated-body">
           <div>
-            <span class="tv-label">New Private Tracking Code for {{ rotated.jobNumber }} (Shown Once)</span>
+            <span class="tv-label"
+              >New Private Tracking Code for {{ rotated.jobNumber }} (Shown Once)</span
+            >
             <strong class="tv-mono-code">{{ rotated.trackingCode }}</strong>
           </div>
           <button mat-stroked-button type="button" (click)="copyRotatedCode(rotated.trackingCode)">
@@ -105,48 +118,6 @@
         </mat-card-content>
       </mat-card>
     }
-
-    <div class="tv-detail-grid">
-      <mat-card appearance="outlined">
-        <mat-card-header>
-          <mat-card-title>Customer &amp; Visit Address</mat-card-title>
-        </mat-card-header>
-        <mat-card-content class="tv-section-body">
-          @if (detail.contactName || detail.addressLine) {
-            <dl class="tv-dl">
-              <div>
-                <dt>Visit Contact</dt>
-                <dd>{{ detail.contactName }}</dd>
-              </div>
-              <div>
-                <dt>Phone</dt>
-                <dd>{{ detail.customerPhone }}</dd>
-              </div>
-              @if (detail.customerEmail) {
-                <div>
-                  <dt>Email</dt>
-                  <dd>{{ detail.customerEmail }}</dd>
-                </div>
-              }
-              <div>
-                <dt>Address</dt>
-                <dd>{{ detail.addressLine }}, {{ detail.area }}, {{ detail.city }} - {{ detail.postalCode }}</dd>
-              </div>
-              @if (detail.visitInstructions) {
-                <div>
-                  <dt>Access Instructions</dt>
-                  <dd>{{ detail.visitInstructions }}</dd>
-                </div>
-              }
-            </dl>
-          } @else {
-            <p class="tv-masked-note">
-              Private customer contact and exact visit address details are masked for this status.
-              General area: {{ detail.area }}, {{ detail.city }}.
-            </p>
-          }
-        </mat-card-content>
-      </mat-card>
 
       <mat-card appearance="outlined">
         <mat-card-header>
@@ -161,7 +132,9 @@
             <div>
               <dt>Estimated Cap (Incl. Tax)</dt>
               <dd>
-                {{ detail.estimatedCost !== null ? (detail.estimatedCost | inr) : 'Not quoted yet' }}
+                {{
+                  detail.estimatedCost !== null ? (detail.estimatedCost | inr) : 'Not quoted yet'
+                }}
                 @if (detail.estimateDecision) {
                   ({{ detail.estimateDecision }})
                 }
@@ -181,7 +154,9 @@
             </div>
             <div>
               <dt>Total Cost</dt>
-              <dd><strong>{{ detail.totalCost | inr }}</strong></dd>
+              <dd>
+                <strong>{{ detail.totalCost | inr }}</strong>
+              </dd>
             </div>
             <div>
               <dt>Advance Paid</dt>
@@ -189,288 +164,595 @@
             </div>
             <div>
               <dt>{{ detail.balanceDue < 0 ? 'Customer Credit' : 'Net Balance' }}</dt>
-              <dd><strong>{{ detail.balanceDue | inr }}</strong></dd>
+              <dd>
+                <strong>{{ detail.balanceDue | inr }}</strong>
+              </dd>
             </div>
           </dl>
         </mat-card-content>
       </mat-card>
-    </div>
 
-    <!-- TECHNICIAN FIELD VISIT CONTROLS -->
+    <!-- TECHNICIAN SEQUENTIAL FIELD VISIT WORKFLOW -->
     @if (isTechActiveView()) {
-      @if (detail.status === 'ACCEPTED' || detail.status === 'ON_THE_WAY') {
-        <mat-card appearance="outlined" class="tv-workflow-card">
-          <mat-card-header>
-            <mat-card-title>Visit Travel &amp; Arrival Controls</mat-card-title>
-            <mat-card-subtitle>Update travel stage or add an optional progress note.</mat-card-subtitle>
+      <ol class="tv-step-rail" aria-label="Technician visit workflow steps" data-testid="tech-step-rail">
+        @for (step of techSteps; track step.num) {
+          @let state = techStepState(step.num);
+          <li
+            class="tv-step-pill"
+            [class.tv-step-pill--active]="state === 'active'"
+            [class.tv-step-pill--done]="state === 'done'"
+            [attr.data-testid]="'tech-step-pill-' + step.num"
+          >
+            <span class="tv-step-pill__num">
+              @if (state === 'done') {
+                ✓
+              } @else if (state === 'locked') {
+                🔒
+              } @else {
+                {{ step.num }}
+              }
+            </span>
+            <span>{{ step.label }}</span>
+          </li>
+        }
+      </ol>
+
+      <!-- STEPS 1 & 2: TRAVEL & ARRIVAL -->
+      <div class="tv-detail-grid">
+        @let step1State = techStepState(1);
+        <mat-card
+          appearance="outlined"
+          class="tv-workflow-card tv-step-card"
+          [class.tv-step-card--active]="step1State === 'active'"
+          [class.tv-step-card--locked]="step1State === 'locked'"
+          data-testid="tech-step-1-card"
+        >
+          <mat-card-header class="tv-card-header-split">
+            <div>
+              <mat-card-title>Step 1: Start Travel</mat-card-title>
+              <mat-card-subtitle>Confirm departure to the customer's address.</mat-card-subtitle>
+            </div>
+            <span
+              class="tv-step-chip"
+              [class.tv-step-chip--active]="step1State === 'active'"
+              [class.tv-step-chip--done]="step1State === 'done'"
+              [class.tv-step-chip--locked]="step1State === 'locked'"
+            >
+              {{ step1State === 'done' ? 'Completed' : step1State === 'active' ? 'Current Step' : 'Locked' }}
+            </span>
           </mat-card-header>
           <mat-card-content class="tv-form-stack">
             <form [formGroup]="statusNoteForm" class="tv-form-stack">
               <mat-form-field appearance="outline">
-                <mat-label>Optional Visit Note</mat-label>
-                <input matInput formControlName="note" placeholder="e.g. Leaving service center for Indiranagar" />
+                <mat-label>Optional Travel Note</mat-label>
+                <input
+                  matInput
+                  formControlName="note"
+                  placeholder="e.g. Leaving service center for Indiranagar"
+                />
               </mat-form-field>
-              <mat-checkbox formControlName="internalOnly">Internal note only (hidden from customer tracking)</mat-checkbox>
+              <mat-checkbox formControlName="internalOnly"
+                >Internal note only (hidden from customer tracking)</mat-checkbox
+              >
             </form>
-            <div class="tv-btn-row">
-              @if (detail.status === 'ACCEPTED') {
-                <button
-                  mat-flat-button
-                  color="primary"
-                  type="button"
-                  [disabled]="stageSubmitting()"
-                  (click)="advanceStage('ON_THE_WAY')"
-                >
-                  <mat-icon aria-hidden="true">directions_car</mat-icon>
-                  <span>{{ stageSubmitting() ? 'Updating...' : 'Start Travel (On The Way)' }}</span>
-                </button>
-              }
-              @if (detail.status === 'ON_THE_WAY') {
-                <button
-                  mat-flat-button
-                  color="primary"
-                  type="button"
-                  [disabled]="stageSubmitting()"
-                  (click)="advanceStage('ON_SITE')"
-                >
-                  <mat-icon aria-hidden="true">location_on</mat-icon>
-                  <span>{{ stageSubmitting() ? 'Updating...' : 'Mark Arrived (On Site)' }}</span>
-                </button>
-              }
-            </div>
+            <button
+              mat-flat-button
+              color="primary"
+              type="button"
+              class="tv-fit-btn"
+              data-testid="step-1-btn"
+              [disabled]="step1State !== 'active' || stageSubmitting()"
+              (click)="advanceStage('ON_THE_WAY')"
+            >
+              <mat-icon aria-hidden="true">directions_car</mat-icon>
+              <span>{{
+                step1State === 'done'
+                  ? 'Travel Started'
+                  : stageSubmitting()
+                    ? 'Updating...'
+                    : 'Start Travel (On The Way)'
+              }}</span>
+            </button>
           </mat-card-content>
         </mat-card>
-      }
 
-      @if (canTechQuote()) {
-        <mat-card appearance="outlined" class="tv-workflow-card">
-          <mat-card-header>
-            <mat-card-title>
-              {{ detail.estimateApprovedAt !== null ? 'Revise Approved Cost Limit' : 'On-Site Inspection & Customer Quote' }}
-            </mat-card-title>
-            <mat-card-subtitle>
-              Record the customer's in-person decision (technician-recorded consent).
-            </mat-card-subtitle>
+        @let step2State = techStepState(2);
+        <mat-card
+          appearance="outlined"
+          class="tv-workflow-card tv-step-card"
+          [class.tv-step-card--active]="step2State === 'active'"
+          [class.tv-step-card--locked]="step2State === 'locked'"
+          data-testid="tech-step-2-card"
+        >
+          <mat-card-header class="tv-card-header-split">
+            <div>
+              <mat-card-title>Step 2: Arrive On Site</mat-card-title>
+              <mat-card-subtitle>Unlocks on-site quote &amp; customer OTP verification.</mat-card-subtitle>
+            </div>
+            <span
+              class="tv-step-chip"
+              [class.tv-step-chip--active]="step2State === 'active'"
+              [class.tv-step-chip--done]="step2State === 'done'"
+              [class.tv-step-chip--locked]="step2State === 'locked'"
+            >
+              {{ step2State === 'done' ? 'Completed' : step2State === 'active' ? 'Current Step' : 'Locked' }}
+            </span>
           </mat-card-header>
           <mat-card-content class="tv-form-stack">
-            @if (detail.status === 'ON_SITE' && detail.estimateDecision === 'DECLINED') {
-              <div class="tv-warn-banner" role="status">
-                Initial quote was declined. Update quote if customer reconsiders, or close below as UNRESOLVED with no charge.
-              </div>
+            @if (step2State === 'locked') {
+              <p class="tv-step-lock-note">
+                <mat-icon aria-hidden="true">lock</mat-icon>
+                <span>Locked until Step 1 (Start Travel) is completed.</span>
+              </p>
+            } @else if (step2State === 'done') {
+              <p class="tv-step-lock-note">
+                <mat-icon aria-hidden="true">check_circle</mat-icon>
+                <span>Arrived on site. Proceed to Step 3 below.</span>
+              </p>
+            } @else {
+              <p class="tv-masked-note">
+                Arrival generates a private 6-digit approval OTP on the customer's booking page.
+              </p>
             }
-            <form [formGroup]="quoteForm" (ngSubmit)="submitQuote()" class="tv-form-stack">
+            <button
+              mat-flat-button
+              color="primary"
+              type="button"
+              class="tv-fit-btn"
+              data-testid="step-2-btn"
+              [disabled]="step2State !== 'active' || stageSubmitting()"
+              (click)="advanceStage('ON_SITE')"
+            >
+              <mat-icon aria-hidden="true">location_on</mat-icon>
+              <span>{{
+                step2State === 'done'
+                  ? 'Arrived On Site'
+                  : stageSubmitting()
+                    ? 'Updating...'
+                    : 'Mark Arrived (On Site)'
+              }}</span>
+            </button>
+          </mat-card-content>
+        </mat-card>
+      </div>
+
+      <!-- STEP 3: ON-SITE INSPECTION, QUOTE & CUSTOMER OTP -->
+      @let step3State = techStepState(3);
+      <mat-card
+        appearance="outlined"
+        class="tv-workflow-card tv-step-card"
+        [class.tv-step-card--active]="step3State === 'active'"
+        [class.tv-step-card--locked]="step3State === 'locked'"
+        data-testid="tech-step-3-card"
+      >
+        <mat-card-header class="tv-card-header-split">
+          <div>
+            <mat-card-title>
+              {{
+                detail.estimateApprovedAt !== null
+                  ? 'Step 3: Revise Approved Cost Limit'
+                  : 'Step 3: On-Site Inspection, Quote & Customer OTP'
+              }}
+            </mat-card-title>
+            <mat-card-subtitle>
+              Customer consent requires the 6-digit OTP shown on the customer's page when Approved.
+            </mat-card-subtitle>
+          </div>
+          <span
+            class="tv-step-chip"
+            [class.tv-step-chip--active]="step3State === 'active'"
+            [class.tv-step-chip--done]="step3State === 'done'"
+            [class.tv-step-chip--locked]="step3State === 'locked'"
+          >
+            {{ step3State === 'done' ? 'Completed' : step3State === 'active' ? 'Current Step' : 'Locked' }}
+          </span>
+        </mat-card-header>
+        <mat-card-content class="tv-form-stack">
+          @if (step3State === 'locked') {
+            <p class="tv-step-lock-note">
+              <mat-icon aria-hidden="true">lock</mat-icon>
+              <span>Complete Step 1 &amp; Step 2 (Arrive On Site) before recording the customer quote.</span>
+            </p>
+          } @else if (detail.status === 'ON_SITE' && detail.estimateDecision === 'DECLINED') {
+            <div class="tv-warn-banner" role="status">
+              Initial quote was declined. Update quote with customer OTP if customer reconsiders, or
+              close below as UNRESOLVED with no charge.
+            </div>
+          }
+          <form [formGroup]="quoteForm" (ngSubmit)="submitQuote()" class="tv-form-stack">
+            <mat-form-field appearance="outline">
+              <mat-label>What Did You Find During Inspection?</mat-label>
+              <textarea matInput rows="2" formControlName="diagnosis" maxlength="2000"></textarea>
+              @if (quoteForm.controls.diagnosis.hasError('required')) {
+                <mat-error>Please enter what you found during inspection.</mat-error>
+              }
+            </mat-form-field>
+
+            <div class="tv-two-col">
               <mat-form-field appearance="outline">
-                <mat-label>What Did You Find During Inspection?</mat-label>
-                <textarea matInput rows="2" formControlName="diagnosis" maxlength="2000"></textarea>
-                @if (quoteForm.controls.diagnosis.hasError('required')) {
-                  <mat-error>Please enter what you found during inspection.</mat-error>
+                <mat-label>Proposed Maximum Total Incl. Tax (INR)</mat-label>
+                <input
+                  matInput
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  formControlName="estimatedCost"
+                />
+                @if (
+                  quoteForm.controls.estimatedCost.hasError('required') ||
+                  quoteForm.controls.estimatedCost.hasError('min')
+                ) {
+                  <mat-error>Enter a valid non-negative estimated total.</mat-error>
                 }
               </mat-form-field>
 
-              <div class="tv-two-col">
-                <mat-form-field appearance="outline">
-                  <mat-label>Proposed Maximum Total Incl. Tax (INR)</mat-label>
-                  <input matInput type="number" step="0.01" min="0" formControlName="estimatedCost" />
-                  @if (quoteForm.controls.estimatedCost.hasError('required') || quoteForm.controls.estimatedCost.hasError('min')) {
-                    <mat-error>Enter a valid non-negative estimated total.</mat-error>
-                  }
-                </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Customer's In-Person Decision</mat-label>
+                <mat-select formControlName="decision" aria-label="Customer decision">
+                  <mat-option value="APPROVED">Approved by Customer</mat-option>
+                  <mat-option value="DECLINED">Declined by Customer</mat-option>
+                </mat-select>
+              </mat-form-field>
+            </div>
 
-                <mat-form-field appearance="outline">
-                  <mat-label>Customer's In-Person Decision</mat-label>
-                  <mat-select formControlName="decision" aria-label="Customer decision">
-                    <mat-option value="APPROVED">Approved by Customer</mat-option>
-                    <mat-option value="DECLINED">Declined by Customer</mat-option>
-                  </mat-select>
-                </mat-form-field>
-              </div>
-
-              <button mat-flat-button color="primary" type="submit" class="tv-fit-btn" [disabled]="quoteSubmitting()">
-                <mat-icon aria-hidden="true">verified</mat-icon>
-                <span>{{ quoteSubmitting() ? 'Saving Decision...' : 'Record Customer Decision' }}</span>
-              </button>
-            </form>
-          </mat-card-content>
-        </mat-card>
-      }
-
-      @if (detail.status === 'IN_REPAIR') {
-        <div class="tv-detail-grid">
-          <mat-card appearance="outlined" class="tv-workflow-card">
-            <mat-card-header class="tv-card-header-split">
-              <div>
-                <mat-card-title>Add Spare Part (Live Inventory)</mat-card-title>
-                <mat-card-subtitle>
-                  Deducts stock idempotently under approved cap
-                  @if (detail.estimatedCost !== null) {
-                    ({{ detail.estimatedCost | inr }}).
-                  }
-                </mat-card-subtitle>
-              </div>
-              <button
-                mat-icon-button
-                type="button"
-                data-testid="refresh-spare-parts-btn"
-                aria-label="Refresh spare parts inventory"
-                [disabled]="sparePartsLoading()"
-                (click)="refreshSpareParts()"
-              >
-                <mat-icon aria-hidden="true">refresh</mat-icon>
-              </button>
-            </mat-card-header>
-            <mat-card-content class="tv-form-stack">
-              @if (sparePartsError(); as loadErr) {
-                <div class="tv-error-banner" role="alert">
-                  <span>{{ loadErr }}</span>
-                </div>
-              }
-              @if (partActionError(); as partErr) {
-                <div class="tv-error-banner" role="alert">
-                  <span>{{ partErr }}</span>
-                  @if (pendingRetryActive()) {
-                    <span class="tv-retry-hint">(Same Idempotency-Key retained for safe retry)</span>
-                  }
-                </div>
-              }
-              <form [formGroup]="partForm" (ngSubmit)="addPart()" class="tv-form-stack">
-                <mat-form-field appearance="outline">
-                  <mat-label>Select Spare Part</mat-label>
-                  <mat-select
-                    formControlName="sparePartId"
-                    placeholder="Choose a spare part"
-                    aria-label="Select spare part"
-                    (openedChange)="onSparePartDropdownOpen($event)"
-                  >
-                    @if (sparePartsLoading()) {
-                      <mat-option disabled>Loading live spare parts inventory...</mat-option>
-                    } @else if (spareParts().length === 0) {
-                      <mat-option disabled>
-                        No spare parts in inventory yet — ask Admin to add stock.
-                      </mat-option>
-                    } @else {
-                      @for (part of spareParts(); track part.id) {
-                        <mat-option [value]="part.id" [disabled]="part.stockQuantity <= 0">
-                          {{ part.partName }} ({{ part.sku }}) · {{ part.unitPrice | inr }} · Stock: {{ part.stockQuantity }}
-                          @if (part.stockQuantity <= part.lowStockThreshold) {
-                            [LOW STOCK]
-                          }
-                        </mat-option>
-                      }
-                    }
-                  </mat-select>
-                  @if (!sparePartsLoading() && spareParts().length === 0) {
-                    <mat-hint>Add spare parts in Inventory (Admin) or click refresh above.</mat-hint>
-                  }
-                  @if (partForm.controls.sparePartId.hasError('required')) {
-                    <mat-error>Select a spare part from inventory.</mat-error>
-                  }
-                </mat-form-field>
-
-                @if (selectedPartLowStockWarning(partForm.controls.sparePartId.value); as warnMsg) {
-                  <p class="tv-warn-text">{{ warnMsg }}</p>
+            @if (requiresQuoteOtp()) {
+              <mat-form-field appearance="outline">
+                <mat-label>Customer Approval OTP (6 digits)</mat-label>
+                <input
+                  matInput
+                  formControlName="approvalOtp"
+                  data-testid="quote-approval-otp-input"
+                  maxlength="6"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  placeholder="Enter 6-digit OTP shared by customer"
+                />
+                <mat-hint>
+                  Ask the customer to read the 6-digit OTP from their My Requests or Track page.
+                </mat-hint>
+                @if (quoteForm.controls.approvalOtp.hasError('required')) {
+                  <mat-error>Enter the 6-digit customer approval OTP.</mat-error>
+                } @else if (quoteForm.controls.approvalOtp.hasError('pattern')) {
+                  <mat-error>Approval OTP must be exactly 6 numeric digits.</mat-error>
                 }
+              </mat-form-field>
+            } @else if (
+              detail.status === 'ON_SITE' &&
+              detail.estimateApprovedAt !== null &&
+              quoteForm.controls.decision.value === 'APPROVED'
+            ) {
+              <p class="tv-masked-note" data-testid="resume-quote-note">
+                Charges already approved by customer OTP (max {{ detail.estimatedCost | inr }}). You
+                can resume work directly without another fee OTP, or edit the cost limit above to
+                require fresh OTP consent.
+              </p>
+            }
 
-                <mat-form-field appearance="outline">
-                  <mat-label>Quantity Used</mat-label>
-                  <input matInput type="number" min="1" formControlName="quantityUsed" />
-                  @if (partForm.controls.quantityUsed.hasError('required') || partForm.controls.quantityUsed.hasError('min')) {
-                    <mat-error>Enter a quantity of at least 1.</mat-error>
-                  }
-                </mat-form-field>
+            <button
+              mat-flat-button
+              color="primary"
+              type="submit"
+              class="tv-fit-btn"
+              data-testid="step-3-btn"
+              [disabled]="!canTechQuote() || quoteSubmitting()"
+            >
+              <mat-icon aria-hidden="true">verified</mat-icon>
+              <span>{{
+                quoteSubmitting()
+                  ? 'Saving Decision...'
+                  : detail.status === 'ON_SITE' &&
+                      detail.estimateApprovedAt !== null &&
+                      !requiresQuoteOtp() &&
+                      quoteForm.controls.decision.value === 'APPROVED'
+                    ? 'Resume Work (Charges Approved)'
+                    : 'Record Customer Decision'
+              }}</span>
+            </button>
+          </form>
+        </mat-card-content>
+      </mat-card>
 
-                <button mat-flat-button color="primary" type="submit" class="tv-fit-btn" [disabled]="partSubmitting()">
-                  <mat-icon aria-hidden="true">add_shopping_cart</mat-icon>
-                  <span>
-                    {{
-                      partSubmitting()
-                        ? 'Adding Spare Part...'
-                        : pendingRetryActive()
-                          ? 'Retry Add Spare Part'
-                          : 'Add Spare Part'
-                    }}
-                  </span>
+      <!-- STEP 4: SPARE PARTS, LABOR & PARTS HOLD -->
+      @let step4State = techStepState(4);
+      <mat-card
+        appearance="outlined"
+        class="tv-workflow-card tv-step-card"
+        [class.tv-step-card--active]="step4State === 'active'"
+        [class.tv-step-card--locked]="step4State === 'locked'"
+        data-testid="tech-step-4-card"
+      >
+        <mat-card-header class="tv-card-header-split">
+          <div>
+            <mat-card-title>Step 4: Spare Parts, Labor Charge &amp; Parts Hold</mat-card-title>
+            <mat-card-subtitle>
+              Add parts and update labor under approved cap
+              @if (detail.estimatedCost !== null) {
+                ({{ detail.estimatedCost | inr }}).
+              }
+            </mat-card-subtitle>
+          </div>
+          <span
+            class="tv-step-chip"
+            [class.tv-step-chip--active]="step4State === 'active'"
+            [class.tv-step-chip--done]="step4State === 'done'"
+            [class.tv-step-chip--locked]="step4State === 'locked'"
+          >
+            {{ step4State === 'done' ? 'Paused on Parts' : step4State === 'active' ? 'Current Step' : 'Locked' }}
+          </span>
+        </mat-card-header>
+        <mat-card-content class="tv-form-stack">
+          @if (step4State === 'locked') {
+            <p class="tv-step-lock-note">
+              <mat-icon aria-hidden="true">lock</mat-icon>
+              <span>Locked until Step 3 (Customer Quote &amp; Approval OTP) is completed.</span>
+            </p>
+          }
+          <div class="tv-detail-grid">
+            <mat-card appearance="outlined" class="tv-workflow-card">
+              <mat-card-header class="tv-card-header-split">
+                <div>
+                  <mat-card-title>Add Spare Part (Live Inventory)</mat-card-title>
+                  <mat-card-subtitle>
+                    Deducts stock idempotently under approved cap.
+                  </mat-card-subtitle>
+                </div>
+                <button
+                  mat-icon-button
+                  type="button"
+                  data-testid="refresh-spare-parts-btn"
+                  aria-label="Refresh spare parts inventory"
+                  [disabled]="step4State !== 'active' || sparePartsLoading()"
+                  (click)="refreshSpareParts()"
+                >
+                  <mat-icon aria-hidden="true">refresh</mat-icon>
                 </button>
-              </form>
-            </mat-card-content>
-          </mat-card>
+              </mat-card-header>
+              <mat-card-content class="tv-form-stack">
+                @if (sparePartsError(); as loadErr) {
+                  <div class="tv-error-banner" role="alert">
+                    <span>{{ loadErr }}</span>
+                  </div>
+                }
+                @if (partActionError(); as partErr) {
+                  <div class="tv-error-banner" role="alert">
+                    <span>{{ partErr }}</span>
+                    @if (pendingRetryActive()) {
+                      <span class="tv-retry-hint"
+                        >(Same Idempotency-Key retained for safe retry)</span
+                      >
+                    }
+                  </div>
+                }
+                <form [formGroup]="partForm" (ngSubmit)="addPart()" class="tv-form-stack">
+                  <mat-form-field appearance="outline">
+                    <mat-label>Select Spare Part</mat-label>
+                    <mat-select
+                      formControlName="sparePartId"
+                      placeholder="Choose a spare part"
+                      aria-label="Select spare part"
+                      (openedChange)="onSparePartDropdownOpen($event)"
+                    >
+                      @if (sparePartsLoading()) {
+                        <mat-option disabled>Loading live spare parts inventory...</mat-option>
+                      } @else if (spareParts().length === 0) {
+                        <mat-option disabled>
+                          No spare parts in inventory yet — ask Admin to add stock.
+                        </mat-option>
+                      } @else {
+                        @for (part of spareParts(); track part.id) {
+                          <mat-option [value]="part.id" [disabled]="part.stockQuantity <= 0">
+                            {{ part.partName }} ({{ part.sku }}) · {{ part.unitPrice | inr }} · Stock:
+                            {{ part.stockQuantity }}
+                            @if (part.stockQuantity <= part.lowStockThreshold) {
+                              [LOW STOCK]
+                            }
+                          </mat-option>
+                        }
+                      }
+                    </mat-select>
+                    @if (!sparePartsLoading() && spareParts().length === 0) {
+                      <mat-hint
+                        >Add spare parts in Inventory (Admin) or click refresh above.</mat-hint
+                      >
+                    }
+                    @if (partForm.controls.sparePartId.hasError('required')) {
+                      <mat-error>Select a spare part from inventory.</mat-error>
+                    }
+                  </mat-form-field>
 
-          <mat-card appearance="outlined" class="tv-workflow-card">
-            <mat-card-header>
-              <mat-card-title>Labor Charge &amp; Parts Hold</mat-card-title>
-              <mat-card-subtitle>Update labor (INR 0.00 allowed) or pause while waiting for parts.</mat-card-subtitle>
-            </mat-card-header>
-            <mat-card-content class="tv-form-stack">
-              <form [formGroup]="laborForm" (ngSubmit)="updateLaborCharge()" class="tv-form-stack">
-                <mat-form-field appearance="outline">
-                  <mat-label>Actual Labor Charge (INR)</mat-label>
-                  <input matInput type="number" step="0.01" min="0" formControlName="laborCharge" />
-                  @if (laborForm.controls.laborCharge.hasError('required') || laborForm.controls.laborCharge.hasError('min')) {
-                    <mat-error>Enter a non-negative labor charge.</mat-error>
+                  @if (selectedPartLowStockWarning(partForm.controls.sparePartId.value); as warnMsg) {
+                    <p class="tv-warn-text">{{ warnMsg }}</p>
                   }
-                </mat-form-field>
-                <mat-form-field appearance="outline">
-                  <mat-label>Labor / Repair Note (Optional)</mat-label>
-                  <input matInput formControlName="note" maxlength="1000" />
-                </mat-form-field>
-                <mat-checkbox formControlName="internalOnly">Internal note only</mat-checkbox>
-                <button mat-stroked-button color="primary" type="submit" class="tv-fit-btn" [disabled]="laborSubmitting()">
-                  <mat-icon aria-hidden="true">payments</mat-icon>
-                  <span>{{ laborSubmitting() ? 'Saving...' : 'Save Labor Charge' }}</span>
-                </button>
-              </form>
 
-              <mat-divider />
+                  <mat-form-field appearance="outline">
+                    <mat-label>Quantity Used</mat-label>
+                    <input matInput type="number" min="1" formControlName="quantityUsed" />
+                    @if (
+                      partForm.controls.quantityUsed.hasError('required') ||
+                      partForm.controls.quantityUsed.hasError('min')
+                    ) {
+                      <mat-error>Enter a quantity of at least 1.</mat-error>
+                    }
+                  </mat-form-field>
 
-              <form [formGroup]="waitingPartsForm" (ngSubmit)="moveToWaitingForParts()" class="tv-form-stack">
-                <mat-form-field appearance="outline">
-                  <mat-label>Waiting For Parts Reason</mat-label>
-                  <input matInput formControlName="note" placeholder="e.g. OEM keyboard deck backordered" />
-                  @if (waitingPartsForm.controls.note.hasError('required')) {
-                    <mat-error>Enter which part is missing or why work is paused.</mat-error>
-                  }
-                </mat-form-field>
-                <mat-checkbox formControlName="internalOnly">Internal warehouse note only</mat-checkbox>
-                <button mat-stroked-button color="warn" type="submit" class="tv-fit-btn" [disabled]="waitingPartsSubmitting()">
-                  <mat-icon aria-hidden="true">inventory_2</mat-icon>
-                  <span>{{ waitingPartsSubmitting() ? 'Updating...' : 'Pause: Waiting For Parts' }}</span>
-                </button>
-              </form>
-            </mat-card-content>
-          </mat-card>
-        </div>
-      }
+                  <button
+                    mat-flat-button
+                    color="primary"
+                    type="submit"
+                    class="tv-fit-btn"
+                    data-testid="step-4-part-btn"
+                    [disabled]="step4State !== 'active' || partSubmitting()"
+                  >
+                    <mat-icon aria-hidden="true">add_shopping_cart</mat-icon>
+                    <span>
+                      {{
+                        partSubmitting()
+                          ? 'Adding Spare Part...'
+                          : pendingRetryActive()
+                            ? 'Retry Add Spare Part'
+                            : 'Add Spare Part'
+                      }}
+                    </span>
+                  </button>
+                </form>
+              </mat-card-content>
+            </mat-card>
+
+            <mat-card appearance="outlined" class="tv-workflow-card">
+              <mat-card-header>
+                <mat-card-title>Labor Charge &amp; Parts Hold</mat-card-title>
+                <mat-card-subtitle
+                  >Update labor (INR 0.00 allowed) or pause while waiting for
+                  parts.</mat-card-subtitle
+                >
+              </mat-card-header>
+              <mat-card-content class="tv-form-stack">
+                <form [formGroup]="laborForm" (ngSubmit)="updateLaborCharge()" class="tv-form-stack">
+                  <mat-form-field appearance="outline">
+                    <mat-label>Actual Labor Charge (INR)</mat-label>
+                    <input matInput type="number" step="0.01" min="0" formControlName="laborCharge" />
+                    @if (
+                      laborForm.controls.laborCharge.hasError('required') ||
+                      laborForm.controls.laborCharge.hasError('min')
+                    ) {
+                      <mat-error>Enter a non-negative labor charge.</mat-error>
+                    }
+                  </mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>Labor / Repair Note (Optional)</mat-label>
+                    <input matInput formControlName="note" maxlength="1000" />
+                  </mat-form-field>
+                  <mat-checkbox formControlName="internalOnly">Internal note only</mat-checkbox>
+                  <button
+                    mat-stroked-button
+                    color="primary"
+                    type="submit"
+                    class="tv-fit-btn"
+                    data-testid="step-4-labor-btn"
+                    [disabled]="step4State !== 'active' || laborSubmitting()"
+                  >
+                    <mat-icon aria-hidden="true">payments</mat-icon>
+                    <span>{{ laborSubmitting() ? 'Saving...' : 'Save Labor Charge' }}</span>
+                  </button>
+                </form>
+
+                <mat-divider />
+
+                <form
+                  [formGroup]="waitingPartsForm"
+                  (ngSubmit)="moveToWaitingForParts()"
+                  class="tv-form-stack"
+                >
+                  <mat-form-field appearance="outline">
+                    <mat-label>Waiting For Parts Reason</mat-label>
+                    <input
+                      matInput
+                      formControlName="note"
+                      placeholder="e.g. OEM keyboard deck backordered"
+                    />
+                    @if (waitingPartsForm.controls.note.hasError('required')) {
+                      <mat-error>Enter which part is missing or why work is paused.</mat-error>
+                    }
+                  </mat-form-field>
+                  <mat-checkbox formControlName="internalOnly"
+                    >Internal warehouse note only</mat-checkbox
+                  >
+                  <button
+                    mat-stroked-button
+                    color="warn"
+                    type="submit"
+                    class="tv-fit-btn"
+                    data-testid="step-4-wait-btn"
+                    [disabled]="step4State !== 'active' || waitingPartsSubmitting()"
+                  >
+                    <mat-icon aria-hidden="true">inventory_2</mat-icon>
+                    <span>{{
+                      waitingPartsSubmitting() ? 'Updating...' : 'Pause: Waiting For Parts'
+                    }}</span>
+                  </button>
+                </form>
+              </mat-card-content>
+            </mat-card>
+          </div>
+        </mat-card-content>
+      </mat-card>
     }
 
-    <!-- REPORTED ISSUES (SHOWN BEFORE CLOSING CHECKLIST SO OUTCOMES ARE UPDATED TOP-TO-BOTTOM) -->
-    <mat-card appearance="outlined">
-      <mat-card-header>
-        <mat-card-title>Reported Issues ({{ detail.issues.length }})</mat-card-title>
-        @if (authService.isTechnician() && detail.status === 'IN_REPAIR') {
-          <mat-card-subtitle>
-            Record whether each problem is FIXED or UNRESOLVED and click Save Outcome before closing.
-          </mat-card-subtitle>
+    <!-- STEP 5 (OR READ-ONLY ISSUES FOR ADMIN/CLOSED JOBS): REPORTED ISSUES -->
+    @let step5State = techStepState(5);
+    <mat-card
+      appearance="outlined"
+      [class.tv-step-card]="isTechActiveView()"
+      [class.tv-step-card--active]="isTechActiveView() && step5State === 'active'"
+      [class.tv-step-card--locked]="isTechActiveView() && step5State === 'locked'"
+      data-testid="tech-step-5-card"
+    >
+      <mat-card-header class="tv-card-header-split">
+        <div>
+          <mat-card-title>
+            {{ isTechActiveView() ? 'Step 5: ' : '' }}Reported Issues ({{ detail.issues.length }})
+          </mat-card-title>
+          @if (isTechActiveView()) {
+            <mat-card-subtitle>
+              Record whether each problem is FIXED or UNRESOLVED and click Save Outcome before
+              closing.
+            </mat-card-subtitle>
+          }
+        </div>
+        @if (isTechActiveView()) {
+          <span
+            class="tv-step-chip"
+            [class.tv-step-chip--active]="step5State === 'active'"
+            [class.tv-step-chip--done]="step5State === 'done'"
+            [class.tv-step-chip--locked]="step5State === 'locked'"
+          >
+            {{
+              step5State === 'done'
+                ? 'Completed'
+                : step5State === 'active'
+                  ? 'Current Step · ' + pendingIssueCount() + ' pending'
+                  : 'Locked'
+            }}
+          </span>
         }
       </mat-card-header>
       <mat-card-content class="tv-issues-stack">
+        @if (isTechActiveView() && step5State === 'locked') {
+          <p class="tv-step-lock-note">
+            <mat-icon aria-hidden="true">lock</mat-icon>
+            <span>Issue outcomes unlock after Step 3 (Customer Quote &amp; Approval OTP) is completed.</span>
+          </p>
+        }
         @for (issue of detail.issues; track issue.issueId) {
-          <div class="tv-issue-item" [class.tv-issue-item--pending]="issue.outcome === 'PENDING' && detail.status === 'IN_REPAIR'">
+          <div
+            class="tv-issue-item"
+            [class.tv-issue-item--pending]="
+              issue.outcome === 'PENDING' && detail.status === 'IN_REPAIR'
+            "
+          >
             <div class="tv-issue-item__head">
               <strong>{{ issue.category | issueCategoryLabel }}</strong>
               <app-status-badge [issueOutcome]="issue.outcome" />
             </div>
             <p class="tv-issue-symptom">{{ issue.symptom }}</p>
+            @if (issue.photoIds?.length) {
+              <app-photo-gallery [jobNumber]="detail.jobNumber" [ids]="issue.photoIds ?? []" />
+            }
             @if (issue.privateDetails) {
-              <p class="tv-issue-private"><strong>Private Note:</strong> {{ issue.privateDetails }}</p>
+              <p class="tv-issue-private">
+                <strong>Private Note:</strong> {{ issue.privateDetails }}
+              </p>
             }
             @if (issue.resolution) {
               <p class="tv-issue-resolution"><strong>Resolution:</strong> {{ issue.resolution }}</p>
             }
 
-            @if (authService.isTechnician() && detail.status === 'IN_REPAIR') {
+            @if (isTechActiveView()) {
               @let controls = getIssueControls(issue);
-              @if (issue.outcome === 'PENDING') {
+              @if (issue.outcome === 'PENDING' && detail.status === 'IN_REPAIR') {
                 <p class="tv-issue-pending-hint">
-                  Outcome not saved yet — choose FIXED or UNRESOLVED and click <strong>Save Outcome</strong>.
+                  Outcome not saved yet — choose FIXED or UNRESOLVED and click
+                  <strong>Save Outcome</strong>.
                 </p>
               }
               <div class="tv-issue-editor">
@@ -508,10 +790,12 @@
                   mat-flat-button
                   color="primary"
                   type="button"
-                  [disabled]="savingIssueId() !== null"
+                  [disabled]="detail.status !== 'IN_REPAIR' || savingIssueId() !== null"
                   (click)="saveIssueOutcome(issue)"
                 >
-                  <mat-icon aria-hidden="true">{{ issue.outcome === 'PENDING' ? 'save' : 'check' }}</mat-icon>
+                  <mat-icon aria-hidden="true">{{
+                    issue.outcome === 'PENDING' ? 'save' : 'check'
+                  }}</mat-icon>
                   <span>
                     {{
                       savingIssueId() === issue.issueId
@@ -529,120 +813,255 @@
       </mat-card-content>
     </mat-card>
 
+    @if (canTechRevisit()) {
+      <mat-card
+        appearance="outlined"
+        class="tv-workflow-card tv-step-card tv-step-card--active"
+        data-testid="tech-revisit-card"
+      >
+        <mat-card-header>
+          <mat-card-title>Schedule Return Visit (Revisit Customer)</mat-card-title>
+          <mat-card-subtitle>
+            Problem not resolved yet? Pick a new date and time window with the customer to continue
+            repair later. Previous charges and outcomes are retained.
+          </mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content>
+          <form [formGroup]="scheduleForm" (ngSubmit)="submitRevisit()" class="tv-form-stack">
+            <div class="tv-two-col">
+              <mat-form-field appearance="outline">
+                <mat-label>Return Visit Date</mat-label>
+                <input
+                  matInput
+                  [matDatepicker]="revisitDatePicker"
+                  [min]="minDate"
+                  [value]="selectedScheduleDate()"
+                  (dateChange)="onMaterialScheduleDateChange($event.value)"
+                  (click)="revisitDatePicker.open()"
+                  readonly
+                />
+                <mat-datepicker-toggle matIconSuffix [for]="revisitDatePicker" />
+                <mat-datepicker #revisitDatePicker />
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>Return Visit Note</mat-label>
+                <input
+                  matInput
+                  formControlName="note"
+                  placeholder="e.g. Returning with replacement part or to finish repair"
+                />
+                @if (scheduleForm.controls.note.hasError('contactLeak')) {
+                  <mat-error>Remove phone numbers or email addresses.</mat-error>
+                }
+              </mat-form-field>
+            </div>
+
+            @if (slotsLoading()) {
+              <p class="tv-masked-note">Loading available return windows...</p>
+            } @else if (availableSlots().length > 0) {
+              <mat-radio-group
+                formControlName="visitStart"
+                class="tv-slot-grid"
+                aria-label="Return visit window"
+              >
+                @for (slot of availableSlots(); track slot.visitStart) {
+                  <mat-radio-button [value]="slot.visitStart">
+                    {{ slot.visitStart | shopWindow: slot.visitEnd : slot.timeZone }}
+                  </mat-radio-button>
+                }
+              </mat-radio-group>
+            } @else {
+              <p class="tv-masked-note">
+                No upcoming windows available for this date. Choose another date above.
+              </p>
+            }
+
+            <button
+              mat-flat-button
+              color="primary"
+              type="submit"
+              class="tv-fit-btn"
+              data-testid="schedule-revisit-btn"
+              [disabled]="revisitSubmitting() || slotsLoading()"
+            >
+              <mat-icon aria-hidden="true">event_repeat</mat-icon>
+              <span>{{ revisitSubmitting() ? 'Scheduling...' : 'Schedule Return Visit' }}</span>
+            </button>
+          </form>
+        </mat-card-content>
+      </mat-card>
+    }
+
+    <!-- STEP 6: CLOSING CHECKLIST & EXCEPTIONAL EARLY UNRESOLVED CLOSURE -->
     @if (isTechActiveView()) {
-      @if (canTechRevisit()) {
-        <mat-card appearance="outlined" class="tv-workflow-card">
-          <mat-card-header>
-            <mat-card-title>Schedule Return Visit Window</mat-card-title>
+      @let step6State = techStepState(6);
+      <mat-card
+        appearance="outlined"
+        class="tv-workflow-card tv-step-card"
+        [class.tv-step-card--active]="step6State === 'active'"
+        [class.tv-step-card--locked]="step6State === 'locked'"
+        data-testid="tech-step-6-card"
+      >
+        <mat-card-header class="tv-card-header-split">
+          <div>
+            <mat-card-title>Step 6: Closing Checklist &amp; Handover</mat-card-title>
             <mat-card-subtitle>
-              Confirm an agreed return window with the customer. Previous charges and outcomes are retained.
-            </mat-card-subtitle>
-          </mat-card-header>
-          <mat-card-content>
-            <form [formGroup]="scheduleForm" (ngSubmit)="submitRevisit()" class="tv-form-stack">
-              <div class="tv-two-col">
-                <mat-form-field appearance="outline">
-                  <mat-label>Return Visit Date</mat-label>
-                  <input
-                    matInput
-                    [matDatepicker]="revisitDatePicker"
-                    [min]="minDate"
-                    [value]="selectedScheduleDate()"
-                    (dateChange)="onMaterialScheduleDateChange($event.value)"
-                    (click)="revisitDatePicker.open()"
-                    readonly
-                  />
-                  <mat-datepicker-toggle matIconSuffix [for]="revisitDatePicker" />
-                  <mat-datepicker #revisitDatePicker />
-                </mat-form-field>
-                <mat-form-field appearance="outline">
-                  <mat-label>Return Visit Note</mat-label>
-                  <input matInput formControlName="note" placeholder="e.g. Returning with replacement keyboard deck" />
-                  @if (scheduleForm.controls.note.hasError('contactLeak')) {
-                    <mat-error>Remove phone numbers or email addresses.</mat-error>
-                  }
-                </mat-form-field>
-              </div>
-
-              @if (slotsLoading()) {
-                <p class="tv-masked-note">Loading available return windows...</p>
-              } @else if (availableSlots().length > 0) {
-                <mat-radio-group
-                  formControlName="visitStart"
-                  class="tv-slot-grid"
-                  aria-label="Return visit window"
-                >
-                  @for (slot of availableSlots(); track slot.visitStart) {
-                    <mat-radio-button [value]="slot.visitStart">
-                      {{ slot.visitStart | shopWindow: slot.visitEnd: slot.timeZone }}
-                    </mat-radio-button>
-                  }
-                </mat-radio-group>
-              } @else {
-                <p class="tv-masked-note">No upcoming windows available for this date. Choose another date above.</p>
-              }
-
-              <button mat-flat-button color="primary" type="submit" class="tv-fit-btn" [disabled]="revisitSubmitting() || slotsLoading()">
-                <mat-icon aria-hidden="true">event_repeat</mat-icon>
-                <span>{{ revisitSubmitting() ? 'Scheduling...' : 'Schedule Return Visit' }}</span>
-              </button>
-            </form>
-          </mat-card-content>
-        </mat-card>
-      }
-
-      @if (canTechClose()) {
-        <mat-card appearance="outlined" class="tv-workflow-card">
-          <mat-card-header>
-            <mat-card-title>Closing Checklist &amp; Handover</mat-card-title>
-            <mat-card-subtitle>
-              @if (detail.status === 'IN_REPAIR' && pendingIssueCount() > 0) {
+              @if (detail.status !== 'IN_REPAIR') {
+                Complete Steps 1–5 above to unlock final job closure.
+              } @else if (pendingIssueCount() > 0) {
                 Save every reported problem outcome in Reported Issues above to unlock closing.
               } @else {
                 Status is derived strictly from saved issue outcomes:
                 <strong>{{ predictedCloseStatus() }}</strong>
               }
             </mat-card-subtitle>
-          </mat-card-header>
-          <mat-card-content class="tv-form-stack">
-            @if (detail.status === 'IN_REPAIR' && pendingIssueCount() > 0) {
-              <div class="tv-warn-banner" role="status">
-                {{ pendingIssueCount() }} issue(s) are still PENDING. Select FIXED or UNRESOLVED and click
-                <strong>Save Outcome</strong> in Reported Issues above before closing.
-              </div>
-            } @else if (detail.status === 'IN_REPAIR' && unresolvedIssueCount() > 0) {
-              <div class="tv-warn-banner" role="status">
-                {{ unresolvedIssueCount() }} issue(s) remain UNRESOLVED — this job will close as UNRESOLVED (never COMPLETED).
-              </div>
-            }
+          </div>
+          <span
+            class="tv-step-chip"
+            [class.tv-step-chip--active]="step6State === 'active'"
+            [class.tv-step-chip--locked]="step6State === 'locked'"
+          >
+            {{ step6State === 'active' ? 'Current Step' : 'Locked' }}
+          </span>
+        </mat-card-header>
+        <mat-card-content class="tv-form-stack">
+          @if (detail.status !== 'IN_REPAIR') {
+            <p class="tv-step-lock-note">
+              <mat-icon aria-hidden="true">lock</mat-icon>
+              <span>Locked until previous visit steps are completed.</span>
+            </p>
+          } @else if (pendingIssueCount() > 0) {
+            <div class="tv-warn-banner" role="status">
+              {{ pendingIssueCount() }} issue(s) are still PENDING. Select FIXED or UNRESOLVED and
+              click <strong>Save Outcome</strong> in Reported Issues above before closing.
+            </div>
+          } @else if (unresolvedIssueCount() > 0) {
+            <div class="tv-warn-banner" role="status">
+              {{ unresolvedIssueCount() }} issue(s) remain UNRESOLVED — use
+              <strong>Schedule Return Visit</strong> above to revisit the customer, or close now as
+              UNRESOLVED (never COMPLETED).
+            </div>
+          }
 
-            <form [formGroup]="closeForm" (ngSubmit)="submitCloseJob()" class="tv-form-stack">
+          <form [formGroup]="closeForm" (ngSubmit)="submitCloseJob()" class="tv-form-stack">
+            <mat-form-field appearance="outline">
+              <mat-label>Final Work Summary / Next Steps (Customer-Visible)</mat-label>
+              <textarea matInput rows="3" formControlName="summary" maxlength="2000"></textarea>
+              @if (closeForm.controls.summary.hasError('required')) {
+                <mat-error>Final summary is required to close this visit.</mat-error>
+              } @else if (closeForm.controls.summary.hasError('contactLeak')) {
+                <mat-error
+                  >Do not enter phone numbers or email addresses in the closing
+                  summary.</mat-error
+                >
+              }
+            </mat-form-field>
+
+            @if (requiresCompletionOtp()) {
               <mat-form-field appearance="outline">
-                <mat-label>Final Work Summary / Next Steps (Customer-Visible)</mat-label>
-                <textarea matInput rows="3" formControlName="summary" maxlength="2000"></textarea>
-                @if (closeForm.controls.summary.hasError('required')) {
-                  <mat-error>Final summary is required to close this visit.</mat-error>
-                } @else if (closeForm.controls.summary.hasError('contactLeak')) {
-                  <mat-error>Do not enter phone numbers or email addresses in the closing summary.</mat-error>
+                <mat-label>Customer Completion OTP (6 digits)</mat-label>
+                <input
+                  matInput
+                  formControlName="completionOtp"
+                  data-testid="close-completion-otp-input"
+                  maxlength="6"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  placeholder="Enter final 6-digit Completion OTP shared by customer"
+                />
+                <mat-hint>
+                  Ask the customer for the final Work Completion OTP on their My Requests or Track
+                  page to complete the job.
+                </mat-hint>
+                @if (closeForm.controls.completionOtp.hasError('required')) {
+                  <mat-error>Enter the 6-digit customer completion OTP.</mat-error>
+                } @else if (closeForm.controls.completionOtp.hasError('pattern')) {
+                  <mat-error>Completion OTP must be exactly 6 numeric digits.</mat-error>
                 }
               </mat-form-field>
+            }
 
-              <button
-                mat-flat-button
-                color="primary"
-                type="submit"
-                class="tv-fit-btn"
-                [disabled]="closeSubmitting() || (detail.status === 'IN_REPAIR' && pendingIssueCount() > 0)"
+            <button
+              mat-flat-button
+              color="primary"
+              type="submit"
+              class="tv-fit-btn"
+              data-testid="step-6-btn"
+              [disabled]="step6State !== 'active' || closeSubmitting()"
+            >
+              <mat-icon aria-hidden="true">task_alt</mat-icon>
+              @if (detail.status !== 'IN_REPAIR') {
+                <span>Close Job (Complete Steps Above)</span>
+              } @else if (pendingIssueCount() > 0) {
+                <span>Close Job (Save Pending Issues Above)</span>
+              } @else {
+                <span>{{
+                  closeSubmitting() ? 'Closing Job...' : 'Close Job as ' + predictedCloseStatus()
+                }}</span>
+              }
+            </button>
+          </form>
+        </mat-card-content>
+      </mat-card>
+
+      @if (
+        detail.status === 'ON_THE_WAY' ||
+        detail.status === 'ON_SITE' ||
+        detail.status === 'WAITING_FOR_PARTS'
+      ) {
+        <mat-card appearance="outlined" class="tv-workflow-card">
+          <mat-card-header class="tv-card-header-split">
+            <div>
+              <mat-card-title>Unable to Proceed With Visit?</mat-card-title>
+              <mat-card-subtitle>
+                Only use this if the customer declined the quote, wasn't reachable, or the visit must
+                end early as UNRESOLVED.
+              </mat-card-subtitle>
+            </div>
+            <button mat-stroked-button type="button" (click)="toggleEarlyClose()">
+              {{ earlyCloseExpanded() ? 'Hide Early Close' : 'Close Early as UNRESOLVED' }}
+            </button>
+          </mat-card-header>
+          @if (earlyCloseExpanded()) {
+            <mat-card-content class="tv-form-stack">
+              <form
+                [formGroup]="earlyCloseForm"
+                (ngSubmit)="submitEarlyCloseJob()"
+                class="tv-form-stack"
               >
-                <mat-icon aria-hidden="true">task_alt</mat-icon>
-                @if (detail.status === 'IN_REPAIR' && pendingIssueCount() > 0) {
-                  <span>Close Job (Save Pending Issues Above)</span>
-                } @else {
-                  <span>{{ closeSubmitting() ? 'Closing Job...' : 'Close Job as ' + predictedCloseStatus() }}</span>
-                }
-              </button>
-            </form>
-          </mat-card-content>
+                <mat-form-field appearance="outline">
+                  <mat-label>Reason Visit Could Not Complete (Customer-Visible)</mat-label>
+                  <textarea
+                    matInput
+                    rows="2"
+                    formControlName="summary"
+                    maxlength="2000"
+                    placeholder="e.g. Customer declined estimate or unavailable at site"
+                  ></textarea>
+                  @if (earlyCloseForm.controls.summary.hasError('required')) {
+                    <mat-error>Reason summary is required to close early.</mat-error>
+                  } @else if (earlyCloseForm.controls.summary.hasError('contactLeak')) {
+                    <mat-error
+                      >Do not enter phone numbers or email addresses in the summary.</mat-error
+                    >
+                  }
+                </mat-form-field>
+
+                <button
+                  mat-stroked-button
+                  color="warn"
+                  type="submit"
+                  class="tv-fit-btn"
+                  [disabled]="closeSubmitting()"
+                >
+                  <mat-icon aria-hidden="true">report_off</mat-icon>
+                  <span>{{
+                    closeSubmitting() ? 'Closing...' : 'Confirm Early Close as UNRESOLVED'
+                  }}</span>
+                </button>
+              </form>
+            </mat-card-content>
+          }
         </mat-card>
       }
     }
@@ -655,7 +1074,12 @@
         </mat-card-header>
         <mat-card-content class="tv-form-stack">
           <div class="tv-btn-row">
-            <button mat-stroked-button type="button" [disabled]="adminActionSubmitting()" (click)="rotateTrackingCode()">
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="adminActionSubmitting()"
+              (click)="rotateTrackingCode()"
+            >
               <mat-icon aria-hidden="true">vpn_key</mat-icon>
               <span>Rotate Tracking Code</span>
             </button>
@@ -663,7 +1087,11 @@
 
           @if (canAdminReschedule()) {
             <mat-divider />
-            <form [formGroup]="scheduleForm" (ngSubmit)="rescheduleOpenByAdmin()" class="tv-form-stack">
+            <form
+              [formGroup]="scheduleForm"
+              (ngSubmit)="rescheduleOpenByAdmin()"
+              class="tv-form-stack"
+            >
               <h4 class="tv-subhead">Reschedule OPEN Slot (After Customer Agreement)</h4>
               <mat-form-field appearance="outline" class="tv-date-field">
                 <mat-label>New Date</mat-label>
@@ -689,14 +1117,22 @@
                 >
                   @for (slot of availableSlots(); track slot.visitStart) {
                     <mat-radio-button [value]="slot.visitStart">
-                      {{ slot.visitStart | shopWindow: slot.visitEnd: slot.timeZone }}
+                      {{ slot.visitStart | shopWindow: slot.visitEnd : slot.timeZone }}
                     </mat-radio-button>
                   }
                 </mat-radio-group>
               } @else {
-                <p class="tv-masked-note">No upcoming windows available for this date. Pick another date above.</p>
+                <p class="tv-masked-note">
+                  No upcoming windows available for this date. Pick another date above.
+                </p>
               }
-              <button mat-flat-button color="primary" type="submit" class="tv-fit-btn" [disabled]="adminActionSubmitting() || slotsLoading()">
+              <button
+                mat-flat-button
+                color="primary"
+                type="submit"
+                class="tv-fit-btn"
+                [disabled]="adminActionSubmitting() || slotsLoading()"
+              >
                 {{ adminActionSubmitting() ? 'Saving...' : 'Save Rescheduled Window' }}
               </button>
             </form>
@@ -717,7 +1153,9 @@
               <div class="tv-part-row">
                 <div>
                   <strong>{{ line.partName }}</strong>
-                  <span class="tv-actor"> · {{ line.sku }} · Added {{ line.addedAt | shopDateTime }}</span>
+                  <span class="tv-actor">
+                    · {{ line.sku }} · Added {{ line.addedAt | shopDateTime }}</span
+                  >
                 </div>
                 <div>
                   {{ line.quantityUsed }} × {{ line.unitPriceAtUse | inr }} =
@@ -730,34 +1168,11 @@
       </mat-card>
     }
 
-    <mat-card appearance="outlined">
-      <mat-card-header>
-        <mat-card-title>Job History Timeline</mat-card-title>
-      </mat-card-header>
-      <mat-card-content class="tv-timeline-stack">
-        @for (evt of detail.timeline; track evt.id) {
-          <div class="tv-timeline-row">
-            <div class="tv-timeline-row__head">
-              <div class="tv-timeline-badges">
-                <app-status-badge [jobStatus]="evt.status" />
-                @if (evt.internalOnly) {
-                  <span class="tv-internal-chip">Internal Only</span>
-                }
-              </div>
-              <span class="tv-time">{{ evt.changedAt | shopDateTime }}</span>
-            </div>
-            @if (evt.note) {
-              <p class="tv-note">{{ evt.note }}</p>
-            }
-            <span class="tv-actor">
-              {{ evt.eventType }} · {{ evt.actorType }}
-              @if (evt.updatedByName) {
-                ({{ evt.updatedByName }})
-              }
-            </span>
-          </div>
-        }
-      </mat-card-content>
-    </mat-card>
+    <app-timeline-card
+      title="Job History Timeline"
+      [events]="detail.timeline"
+      variant="staff"
+      [resetKey]="detail.id"
+    />
   }
 </section>

@@ -22,6 +22,12 @@ public record RegisterCustomerRequest(
         @Size(min = 6, max = 100, message = "Password must be between 6 and 100 characters.")
         String password,
 
+        @Size(max = 12, message = "Email OTP must be 6 digits.")
+        String emailOtp,
+
+        @Size(max = 2000, message = "OTP verification token is invalid.")
+        String otpToken,
+
         @Size(max = 25, message = "Verification job number must be 25 characters or fewer.")
         String verificationJobNumber,
 
@@ -29,6 +35,6 @@ public record RegisterCustomerRequest(
         String verificationTrackingCode
 ) {
     public RegisterCustomerRequest(String fullName, String phone, String email, String password) {
-        this(fullName, phone, email, password, null, null);
+        this(fullName, phone, email, password, null, null, null, null);
     }
 }

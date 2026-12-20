@@ -70,9 +70,22 @@ describe('TrackPageComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    const host = fixture.nativeElement as HTMLElement;
+    const text = host.textContent ?? '';
     expect(text).toContain('Awaiting technician');
     expect(text).toContain('INR 0.00');
+
+    const toggleBtn = host.querySelector<HTMLButtonElement>('[data-testid="toggle-timeline-btn"]')!;
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector('[data-testid="timeline-body"]')).toBeNull();
+    toggleBtn.click();
+    fixture.detectChanges();
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(host.querySelector('[data-testid="timeline-body"]')?.textContent).toContain('Scheduled');
+    toggleBtn.click();
+    fixture.detectChanges();
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector('[data-testid="timeline-body"]')).toBeNull();
 
     vi.spyOn(dialog, 'open').mockReturnValue({
       afterClosed: () => of({ confirmed: true, reason: 'Fixed by reboot' }),

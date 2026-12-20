@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   CancelBookingRequest,
+  CustomerPaymentRequest,
   CustomerProfileDto,
   PublicTrackResponse,
 } from '../models';
@@ -29,6 +30,13 @@ export class CustomerBookingApiService {
   cancelMyBooking(jobNumber: string, payload: CancelBookingRequest): Observable<PublicTrackResponse> {
     return this.http.post<PublicTrackResponse>(
       this.config.apiUrl(`/customer/bookings/${encodeURIComponent(jobNumber.trim().toUpperCase())}/cancel`),
+      payload,
+    );
+  }
+
+  payMyBooking(jobNumber: string, payload: CustomerPaymentRequest): Observable<PublicTrackResponse> {
+    return this.http.post<PublicTrackResponse>(
+      this.config.apiUrl(`/customer/bookings/${encodeURIComponent(jobNumber.trim().toUpperCase())}/pay`),
       payload,
     );
   }

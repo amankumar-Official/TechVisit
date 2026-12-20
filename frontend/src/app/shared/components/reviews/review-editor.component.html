@@ -1,0 +1,70 @@
+<section class="prompt">
+  <div>
+    @if (job().review; as review) {
+      <strong
+        >Your rating <span class="gold">{{ '★'.repeat(review.rating) }}</span>
+        {{ review.rating }}/5</strong
+      >
+      @if (review.comment) {
+        <p>{{ review.comment }}</p>
+        <small>Your rating and feedback are public on TechVisit.</small>
+      } @else {
+        <small>Your rating is public on TechVisit.</small>
+      }
+    } @else {
+      <strong>How was your visit?</strong>
+      <p>Rate the repair by {{ job().technician?.displayName }}.</p>
+    }
+  </div>
+  <button mat-flat-button type="button" (click)="open(editor)">
+    {{ job().review ? 'Edit review' : 'Rate visit' }}
+  </button>
+</section>
+<dialog #editor aria-labelledby="review-title" (cancel)="busy() && $event.preventDefault()">
+  <form (ngSubmit)="submit(editor)">
+    <h2 id="review-title">{{ job().review ? 'Edit your review' : 'Rate your visit' }}</h2>
+    <p>{{ job().deviceBrandModel }} · {{ job().technician?.displayName }}</p>
+    <fieldset>
+      <legend>Overall rating</legend>
+      <div class="stars">
+        @for (n of stars; track n) {
+          <label [class.filled]="n <= rating">
+            <input
+              type="radio"
+              name="rating"
+              [value]="n"
+              [(ngModel)]="rating"
+              [attr.aria-label]="n + ' out of 5'"
+              required
+            />
+            <span aria-hidden="true">★</span>
+          </label>
+        }
+      </div>
+      <b aria-live="polite">{{ labels[rating] || 'Select 1 to 5 stars' }}</b>
+    </fieldset>
+    <label class="text"
+      >Your experience (optional)
+      <textarea
+        rows="4"
+        name="comment"
+        maxlength="1000"
+        [(ngModel)]="comment"
+        placeholder="What went well? What could be better?"
+      ></textarea>
+    </label>
+    <small>{{ comment.length }}/1000</small>
+    <p class="consent">
+      Your rating and written feedback appear publicly on TechVisit and the technician’s profile.
+    </p>
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+    <div class="actions">
+      <button type="button" mat-button [disabled]="busy()" (click)="editor.close()">Cancel</button>
+      <button type="submit" mat-flat-button [disabled]="!rating || busy()">
+        {{ busy() ? 'Saving…' : 'Save review' }}
+      </button>
+    </div>
+  </form>
+</dialog>

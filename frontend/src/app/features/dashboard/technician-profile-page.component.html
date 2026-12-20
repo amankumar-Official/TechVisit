@@ -1,0 +1,194 @@
+<section class="tv-page-container tv-tech-profile-page">
+  <div class="tv-top-bar">
+    <a mat-button routerLink="/dashboard">
+      <mat-icon aria-hidden="true">arrow_back</mat-icon>
+      <span>Back to Dashboard</span>
+    </a>
+    @if (profile()) {
+      <button mat-stroked-button type="button" (click)="loadProfile()">
+        <mat-icon aria-hidden="true">refresh</mat-icon>
+        <span>Refresh</span>
+      </button>
+    }
+  </div>
+
+  @if (errorMessage(); as errorMsg) {
+    <mat-card appearance="outlined" class="tv-error-card">
+      <mat-card-content>
+        <p>{{ errorMsg }}</p>
+      </mat-card-content>
+    </mat-card>
+  } @else if (profile(); as tech) {
+    <mat-card appearance="outlined">
+      <mat-card-content class="tv-hero-card">
+        <div class="tv-hero-main">
+          <div class="tv-avatar" aria-hidden="true">
+            <mat-icon>engineering</mat-icon>
+          </div>
+          <div>
+            <div class="tv-name-row">
+              <h1>{{ tech.fullName }}</h1>
+              <span class="tv-status-pill" [class.tv-status-pill--inactive]="!tech.active">
+                {{ tech.active ? 'Active' : 'Inactive' }}
+              </span>
+            </div>
+            <p class="tv-meta-line">
+              {{ tech.specialty || 'General Electronics' }}
+              @if (tech.staffReference) {
+                · {{ tech.staffReference }}
+              }
+            </p>
+            <p class="tv-meta-line">{{ tech.email }} · Joined {{ tech.createdAt | shopDateTime }}</p>
+          </div>
+        </div>
+        <div class="tv-hero-actions">
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="toggling()"
+            (click)="toggleActive()"
+          >
+            {{ tech.active ? 'Deactivate Account' : 'Activate Account' }}
+          </button>
+        </div>
+      </mat-card-content>
+    </mat-card>
+
+    <div class="tv-metrics-grid">
+      <mat-card appearance="outlined" class="tv-rating-overview">
+        <mat-card-header>
+          <mat-card-title>Customer Rating</mat-card-title>
+          <mat-card-subtitle>All submitted customer reviews are public</mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content class="tv-rating-body">
+          <div class="tv-score-summary">
+            <strong class="tv-score-big">
+              ★ {{ tech.rating.average !== null ? tech.rating.average : '—' }}
+            </strong>
+            <span>/ 5 ({{ tech.rating.count }} {{ tech.rating.count === 1 ? 'review' : 'reviews' }})</span>
+          </div>
+          <div class="tv-breakdown">
+            @for (bucket of tech.ratingBreakdown; track bucket.stars) {
+              <div class="tv-bucket-row">
+                <span class="tv-bucket-star">{{ bucket.stars }}★</span>
+                <div class="tv-bucket-track" aria-hidden="true">
+                  <div
+                    class="tv-bucket-fill"
+                    [style.width.%]="barPercent(bucket.count, tech.rating.count)"
+                  ></div>
+                </div>
+                <span class="tv-bucket-count">{{ bucket.count }}</span>
+              </div>
+            }
+          </div>
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined" class="tv-workload-card">
+        <mat-card-header>
+          <mat-card-title>Visit Summary</mat-card-title>
+        </mat-card-header>
+        <mat-card-content class="tv-kpi-list">
+          <div class="tv-kpi-item">
+            <span>Active Visits</span>
+            <strong>{{ tech.activeVisitsCount }}</strong>
+          </div>
+          <div class="tv-kpi-item">
+            <span>Completed Repairs</span>
+            <strong>{{ tech.completedJobsCount }}</strong>
+          </div>
+          <div class="tv-kpi-item">
+            <span>Unresolved Cases</span>
+            <strong>{{ tech.unresolvedJobsCount }}</strong>
+          </div>
+        </mat-card-content>
+      </mat-card>
+    </div>
+
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>Customer Reviews ({{ tech.reviews.length }})</mat-card-title>
+        <mat-card-subtitle>
+          Public ratings and feedback submitted by customers for {{ tech.fullName }}
+        </mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content class="tv-reviews-section">
+        @if (tech.reviews.length === 0) {
+          <p class="tv-empty-msg">No customer reviews have been submitted for this technician yet.</p>
+        } @else {
+          <div class="tv-reviews-list">
+            @for (rev of tech.reviews; track rev.id) {
+              <article class="tv-review-card" data-testid="tech-profile-review-card">
+                <div class="tv-review-top">
+                  <div class="tv-review-rating">
+                    <span class="tv-stars" aria-hidden="true">
+                      @for (n of starRange; track n) {
+                        <span [class.filled]="n <= rev.rating">★</span>
+                      }
+                    </span>
+                    <strong>{{ rev.rating }}.0 · {{ ratingLabel(rev.rating) }}</strong>
+                  </div>
+                  <span class="tv-review-date">{{ rev.updatedAt | shopDateTime }}</span>
+                </div>
+
+                @if (rev.comment) {
+                  <p class="tv-review-comment">{{ rev.comment }}</p>
+                } @else {
+                  <p class="tv-review-comment tv-review-comment--muted">
+                    Rated without a written comment.
+                  </p>
+                }
+
+                <div class="tv-review-meta">
+                  <span><strong>Customer:</strong> {{ rev.customerName }}</span>
+                  <span>
+                    <strong>Visit:</strong>
+                    <a class="tv-job-link" [routerLink]="['/job-cards', rev.jobId]">{{
+                      rev.jobNumber
+                    }}</a>
+                    · {{ rev.deviceBrandModel }} ({{ rev.deviceType | deviceLabel }})
+                  </span>
+                  <span>
+                    👍 Helpful: {{ rev.helpfulCount }} · 👎 Not helpful: {{ rev.notHelpfulCount }}
+                  </span>
+                </div>
+              </article>
+            }
+          </div>
+        }
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>Recent Assigned Visits ({{ tech.recentJobs.length }})</mat-card-title>
+      </mat-card-header>
+      <mat-card-content class="tv-jobs-section">
+        @if (tech.recentJobs.length === 0) {
+          <p class="tv-empty-msg">No visits assigned to this technician yet.</p>
+        } @else {
+          <div class="tv-jobs-list">
+            @for (job of tech.recentJobs; track job.id) {
+              <div class="tv-job-row">
+                <div>
+                  <a class="tv-job-link" [routerLink]="['/job-cards', job.id]">
+                    <strong>{{ job.jobNumber }}</strong>
+                  </a>
+                  <span class="tv-job-device">
+                    · {{ job.deviceBrandModel }} ({{ job.deviceType | deviceLabel }})
+                  </span>
+                  <div class="tv-job-sub">{{ job.visitStart | shopWindow: job.visitEnd }}</div>
+                </div>
+                <div class="tv-job-right">
+                  <app-status-badge [jobStatus]="job.status" />
+                  <strong>{{ job.totalCost | inr }}</strong>
+                  <a mat-stroked-button [routerLink]="['/job-cards', job.id]">Details</a>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </mat-card-content>
+    </mat-card>
+  }
+</section>

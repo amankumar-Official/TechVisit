@@ -86,6 +86,8 @@ describe('Route Guards', () => {
         phone: '9876543210',
         email: 'ananya@example.test',
         password: 'password123',
+        emailOtp: '482915',
+        otpToken: 'signed-email-otp-token',
       })
       .subscribe();
     httpMock.expectOne('/api/auth/register').flush({

@@ -32,8 +32,8 @@
         <mat-icon class="tv-empty-icon" aria-hidden="true">home_repair_service</mat-icon>
         <h2>No Repair Requests Yet</h2>
         <p>
-          Book an at-home technician visit for your phone, laptop, tablet, or electronics and
-          track every step right here.
+          Book an at-home technician visit for your phone, laptop, tablet, or electronics and track
+          every step right here.
         </p>
         <a mat-flat-button color="primary" routerLink="/book">
           <mat-icon aria-hidden="true">calendar_today</mat-icon>
@@ -79,6 +79,79 @@
             </mat-card-header>
 
             <mat-card-content class="tv-result-body">
+              <div class="tv-codes-strip" aria-label="Booking reference and tracking code">
+                <div class="tv-code-box">
+                  <span class="tv-item-label">Job Reference</span>
+                  <div class="tv-code-row">
+                    <strong class="tv-mono-code" data-testid="my-request-job-number">{{
+                      job.jobNumber
+                    }}</strong>
+                    <button
+                      mat-icon-button
+                      type="button"
+                      aria-label="Copy job reference"
+                      (click)="copyCredential(job.jobNumber, 'Job reference')"
+                    >
+                      <mat-icon aria-hidden="true">content_copy</mat-icon>
+                    </button>
+                  </div>
+                </div>
+                <div class="tv-code-box tv-code-box--secret">
+                  <span class="tv-item-label">Private Tracking Code</span>
+                  @if (job.trackingCode; as code) {
+                    <div class="tv-code-row">
+                      <strong class="tv-mono-code" data-testid="my-request-tracking-code">{{
+                        code
+                      }}</strong>
+                      <button
+                        mat-icon-button
+                        type="button"
+                        aria-label="Copy private tracking code"
+                        (click)="copyCredential(code, 'Private tracking code')"
+                      >
+                        <mat-icon aria-hidden="true">content_copy</mat-icon>
+                      </button>
+                      <button
+                        mat-stroked-button
+                        type="button"
+                        (click)="openPublicTracker(job.jobNumber, code)"
+                      >
+                        Track by Code
+                      </button>
+                    </div>
+                  } @else {
+                    <span class="tv-code-fallback"
+                      >Saved at booking (ask desk to reset if lost)</span
+                    >
+                  }
+                </div>
+                @if (job.quoteApprovalOtp; as otp) {
+                  <div class="tv-code-box tv-code-box--secret" data-testid="customer-quote-otp-box">
+                    <span class="tv-item-label">{{
+                      job.status === 'IN_REPAIR' ? 'Work Completion OTP' : 'Quote Approval OTP'
+                    }}</span>
+                    <div class="tv-code-row">
+                      <strong class="tv-mono-code" data-testid="customer-quote-otp">{{ otp }}</strong>
+                      <button
+                        mat-icon-button
+                        type="button"
+                        aria-label="Copy verification OTP"
+                        (click)="copyCredential(otp, job.status === 'IN_REPAIR' ? 'Completion OTP' : 'Approval OTP')"
+                      >
+                        <mat-icon aria-hidden="true">content_copy</mat-icon>
+                      </button>
+                    </div>
+                    <span class="tv-code-fallback">
+                      @if (job.status === 'IN_REPAIR') {
+                        Share this 6-digit Completion OTP with the technician only after all repair work is finished cleanly.
+                      } @else {
+                        Share this 6-digit OTP with the technician only after you agree to the repair quote &amp; charges.
+                      }
+                    </span>
+                  </div>
+                }
+              </div>
+
               @if (job.status === 'OPEN') {
                 <div class="tv-info-banner tv-info-banner--open" role="status">
                   <mat-icon aria-hidden="true">hourglass_top</mat-icon>
@@ -107,6 +180,7 @@
                   <span class="tv-item-label">Assigned Technician</span>
                   @if (job.technician; as tech) {
                     <strong>{{ tech.displayName }} ({{ tech.staffReference }})</strong>
+                    <app-rating [score]="tech.rating" />
                   } @else {
                     <strong>Awaiting technician</strong>
                   }
@@ -118,6 +192,9 @@
                 </div>
               </div>
 
+              @if (job.status === 'COMPLETED' && job.technician) {
+                <app-review-editor [job]="job" (saved)="refreshNow()" />
+              }
               @if (job.closingSummary) {
                 <div class="tv-closing-box">
                   <h3>Final Summary &amp; Next Steps</h3>
@@ -163,6 +240,9 @@
                       <app-status-badge [issueOutcome]="issue.outcome" />
                     </div>
                     <p class="tv-issue-symptom">{{ issue.symptom }}</p>
+                    @if (issue.photoIds?.length) {
+                      <app-photo-gallery [jobNumber]="job.jobNumber" [ids]="issue.photoIds ?? []" />
+                    }
                     @if (issue.resolution) {
                       <p class="tv-issue-resolution">
                         <strong>Update / Next step:</strong> {{ issue.resolution }}
@@ -193,6 +273,23 @@
                 }
 
                 <dl class="tv-cost-rows">
+                  @if (job.parts?.length) {
+                    <div class="tv-parts-breakdown">
+                      <dt class="tv-parts-breakdown__title">Spare Parts Used</dt>
+                      <ul class="tv-parts-list">
+                        @for (part of job.parts ?? []; track $index) {
+                          <li>
+                            <span>
+                              {{ part.partName }} ({{ part.sku }}) × {{ part.quantityUsed }} &#64;
+                              {{ part.unitPriceAtUse | inr }}
+                            </span>
+                            <strong>{{ part.lineTotal | inr }}</strong>
+                          </li>
+                        }
+                      </ul>
+                    </div>
+                    <mat-divider />
+                  }
                   <div>
                     <dt>Parts Subtotal</dt>
                     <dd>{{ job.partsSubtotal | inr }}</dd>
@@ -202,44 +299,113 @@
                     <dd>{{ job.laborCharge | inr }}</dd>
                   </div>
                   <div>
-                    <dt>Tax</dt>
+                    <dt>Subtotal (Parts + Labor)</dt>
+                    <dd>{{ job.subtotal ?? job.partsSubtotal + job.laborCharge | inr }}</dd>
+                  </div>
+                  <div>
+                    <dt>Tax ({{ job.taxPercent ?? 18 }}%)</dt>
                     <dd>{{ job.taxAmount | inr }}</dd>
                   </div>
                   <div class="tv-cost-total">
-                    <dt>Total Cost</dt>
+                    <dt>Total Cost (Incl. Tax)</dt>
                     <dd>{{ job.totalCost | inr }}</dd>
                   </div>
                   <div>
-                    <dt>Advance Paid</dt>
+                    <dt>Advance / Paid So Far</dt>
                     <dd>{{ job.advancePaid | inr }}</dd>
                   </div>
                   <div class="tv-cost-balance">
                     <dt>{{ job.balanceDue < 0 ? 'Customer Credit' : 'Balance Due' }}</dt>
-                    <dd>{{ job.balanceDue | inr }}</dd>
+                    <dd>
+                      {{ job.balanceDue | inr }}
+                      @if (isPaidInFull()) {
+                        <span class="tv-paid-pill">Paid in Full</span>
+                      }
+                    </dd>
                   </div>
                 </dl>
+
+                @if (canShowPaymentOptions()) {
+                  <div class="tv-payment-panel" aria-label="Customer payment options">
+                    <div class="tv-payment-panel__head">
+                      <strong>Choose Payment Option</strong>
+                      <span>Final bill due: {{ job.balanceDue | inr }}</span>
+                    </div>
+                    <form
+                      [formGroup]="paymentForm"
+                      (ngSubmit)="submitCustomerPayment()"
+                      class="tv-payment-form"
+                      novalidate
+                    >
+                      <mat-radio-group formControlName="paymentMethod" class="tv-pay-methods">
+                        @for (method of paymentMethods; track method.value) {
+                          <label class="tv-pay-option">
+                            <mat-radio-button [value]="method.value">
+                              <strong>{{ method.label }}</strong>
+                            </mat-radio-button>
+                            <small>{{ method.hint }}</small>
+                          </label>
+                        }
+                      </mat-radio-group>
+
+                      @if (paymentForm.controls.paymentMethod.value !== 'CASH') {
+                        <mat-form-field appearance="outline" class="tv-pay-ref-field">
+                          <mat-label>Payment Reference / Note (Optional)</mat-label>
+                          <input
+                            matInput
+                            formControlName="paymentReference"
+                            maxlength="80"
+                            [placeholder]="
+                              paymentForm.controls.paymentMethod.value === 'UPI'
+                                ? 'e.g. UPI transaction ID'
+                                : 'e.g. Card ending 4242 or bank ref'
+                            "
+                          />
+                        </mat-form-field>
+                      } @else {
+                        <p class="tv-pay-cash-note">
+                          Confirm below after paying {{ job.balanceDue | inr }} in cash to your
+                          technician.
+                        </p>
+                      }
+
+                      <button
+                        mat-flat-button
+                        color="primary"
+                        type="submit"
+                        class="tv-pay-btn"
+                        [disabled]="paymentSubmitting()"
+                      >
+                        <mat-icon aria-hidden="true">payments</mat-icon>
+                        <span>{{
+                          paymentSubmitting()
+                            ? 'Recording Payment...'
+                            : paymentForm.controls.paymentMethod.value === 'CASH'
+                              ? 'Confirm Cash Paid (' + (job.balanceDue | inr) + ')'
+                              : 'Pay ' + (job.balanceDue | inr) + ' Now'
+                        }}</span>
+                      </button>
+                    </form>
+                  </div>
+                } @else if (
+                  job.status !== 'COMPLETED' &&
+                  job.status !== 'UNRESOLVED' &&
+                  job.status !== 'CANCELLED'
+                ) {
+                  <p class="tv-bill-pending-note">
+                    Payment options will appear once your technician finishes the repair and issues
+                    the final bill.
+                  </p>
+                }
               </mat-card-content>
             </mat-card>
           </div>
 
-          <mat-card appearance="outlined">
-            <mat-card-header>
-              <mat-card-title>Status Timeline</mat-card-title>
-            </mat-card-header>
-            <mat-card-content class="tv-timeline-list">
-              @for (event of job.timeline; track $index) {
-                <div class="tv-timeline-item">
-                  <div class="tv-timeline-item__top">
-                    <app-status-badge [jobStatus]="event.status" />
-                    <span class="tv-timeline-time">{{ event.changedAt | shopDateTime }}</span>
-                  </div>
-                  @if (event.note) {
-                    <p class="tv-timeline-note">{{ event.note }}</p>
-                  }
-                </div>
-              }
-            </mat-card-content>
-          </mat-card>
+          <app-timeline-card
+            title="Status Timeline"
+            [events]="job.timeline"
+            [resetKey]="job.jobNumber"
+          />
         </div>
       }
     </div>

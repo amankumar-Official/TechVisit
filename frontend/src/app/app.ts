@@ -1,5 +1,13 @@
+import { ViewportScroller } from '@angular/common';
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -36,6 +44,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class App {
+  private readonly scroller = inject(ViewportScroller);
   private readonly breakpointObserver = inject(BreakpointObserver);
 
   protected readonly config = inject(AppConfigService);
@@ -53,6 +62,7 @@ export class App {
   protected readonly drawerOpened = signal(false);
 
   constructor() {
+    this.scroller.setOffset(() => [0, this.isHandset() ? 64 : 76]);
     effect(() => {
       // Only depend on viewport mode and auth state so opening the mobile drawer manually
       // does not track MatDrawer._opened and get immediately reversed.

@@ -1,3 +1,4 @@
+import { RatingComponent } from '../../shared/components/reviews/rating.component';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -26,6 +27,7 @@ import { CreateTechnicianDialogComponent } from './create-technician-dialog.comp
   selector: 'app-dashboard-page',
   standalone: true,
   imports: [
+    RatingComponent,
     ReactiveFormsModule,
     RouterLink,
     MatCardModule,

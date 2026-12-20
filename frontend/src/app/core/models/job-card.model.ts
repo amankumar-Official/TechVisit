@@ -17,6 +17,7 @@ export interface TechnicianRefDto {
 }
 
 export interface AvailableQueueIssueDto {
+  photoIds?: string[];
   category: IssueCategory;
   symptom: string;
 }
@@ -56,6 +57,7 @@ export interface JobSummaryDto {
 }
 
 export interface JobDetailIssueDto {
+  photoIds?: string[];
   issueId: string;
   category: IssueCategory;
   symptom: string;
@@ -154,6 +156,7 @@ export interface RecordQuoteRequest {
   diagnosis: string;
   estimatedCost: number;
   decision: QuoteDecision;
+  approvalOtp?: string;
   version: number;
 }
 
@@ -176,6 +179,7 @@ export interface ScheduleRevisitRequest {
 
 export interface CloseJobCardRequest {
   summary: string;
+  completionOtp?: string;
   version: number;
 }
 

@@ -1,5 +1,8 @@
 package com.techvisit.integration;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import org.springframework.mock.web.MockMultipartFile;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -31,6 +34,7 @@ import com.techvisit.repository.SparePartRepository;
 import com.techvisit.repository.UserRepository;
 import com.techvisit.security.RateLimitingFilter;
 import com.techvisit.support.AbstractMySqlIntegrationTest;
+import com.techvisit.support.RecordingTestJavaMailSender;
 import com.techvisit.util.TrackingCodeUtils;
 import java.time.Clock;
 import java.time.Instant;
@@ -103,6 +107,9 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
     private RateLimitingFilter rateLimitingFilter;
 
     @Autowired
+    private RecordingTestJavaMailSender recordingMailSender;
+
+    @Autowired
     private TechVisitProperties properties;
 
     @Autowired
@@ -119,6 +126,7 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
     void setUp() {
         rateLimitingFilter.reset();
         transactionTemplate.executeWithoutResult(status -> {
+            reviews.deleteAllInBatch();
             jobCardPartRepository.deleteAllInBatch();
             historyRepository.deleteAllInBatch();
             jobCardRepository.deleteAllInBatch();
@@ -133,6 +141,7 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
 
     @AfterEach
     void resetLimiter() {
+        reviews.deleteAllInBatch();
         rateLimitingFilter.reset();
     }
 
@@ -192,10 +201,49 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.status").value(403));
 
+        // Email OTP verification checks before customer registration
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "No OTP User",
+                                "phone", "9876000010",
+                                "email", "nootp@example.test",
+                                "password", "custPass123"
+                        ))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.otpToken").isNotEmpty());
+
+        Map<String, String> kavyaOtp = requestEmailOtp("kavya@example.test", "Kavya Rao");
+        String wrongOtp = kavyaOtp.get("emailOtp").equals("000000") ? "999999" : "000000";
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "Kavya Rao",
+                                "phone", "9876000011",
+                                "email", "kavya@example.test",
+                                "password", "custPass123",
+                                "emailOtp", wrongOtp,
+                                "otpToken", kavyaOtp.get("otpToken")
+                        ))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.emailOtp").isNotEmpty());
+
+        // OTP verification token must NEVER act as an API Bearer JWT
+        mockMvc.perform(get("/api/customer/bookings")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + kavyaOtp.get("otpToken")))
+                .andExpect(status().isUnauthorized());
+
         // Self-service customer registration -> 201 + token, and duplicate email/phone -> 409
         String registeredCustomerToken = registerCustomerAndGetToken(
                 "Kavya Rao", "9876000011", "kavya@example.test", "custPass123"
         );
+        mockMvc.perform(post("/api/auth/register/email-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", "KAVYA@example.test",
+                                "fullName", "Kavya Copy"
+                        ))))
+                .andExpect(status().isConflict());
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -454,7 +502,7 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
             historyRepository.save(internal);
         });
 
-        // Verify authenticated customer endpoints (list own requests + isolation from other customers)
+        // Verify authenticated customer endpoints (list own requests + trackingCode visible to owner + isolation from other customers)
         MvcResult myBookingsRes = mockMvc.perform(get("/api/customer/bookings")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + ananyaToken))
                 .andExpect(status().isOk())
@@ -466,7 +514,20 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
         mockMvc.perform(get("/api/customer/bookings/" + jobNumber1)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + ananyaToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.jobNumber").value(jobNumber1));
+                .andExpect(jsonPath("$.jobNumber").value(jobNumber1))
+                .andExpect(jsonPath("$.trackingCode").value(trackingCode1));
+
+        // Premature customer payment before repair completion -> 409; cross-customer pay -> 404
+        mockMvc.perform(post("/api/customer/bookings/" + jobNumber1 + "/pay")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ananyaToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"paymentMethod\":\"UPI\",\"paymentReference\":\"UPI-EARLY\"}"))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/customer/bookings/" + jobNumber1 + "/pay")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + concurrentCustomerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"paymentMethod\":\"UPI\"}"))
+                .andExpect(status().isNotFound());
 
         // Vikram cannot view or cancel Ananya's job via /api/customer/bookings -> 404
         mockMvc.perform(get("/api/customer/bookings/" + jobNumber1)
@@ -485,10 +546,12 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
                 .andExpect(jsonPath("$.canCancel").value(true))
                 .andExpect(jsonPath("$.issues.length()").value(3))
                 .andExpect(jsonPath("$.timeline.length()").value(1))
+                .andExpect(jsonPath("$.trackingCode").isEmpty())
                 .andReturn();
         String trackBody = trackRes.getResponse().getContentAsString();
         assertThat(trackBody).doesNotContain("Ananya Sharma", "9876543210", "14, 12th Main Road",
-                "560038", "Call intercom 204", "Battery slightly swollen", "INTERNAL_SECRET_DISPATCH_NOTE");
+                "560038", "Call intercom 204", "Battery slightly swollen", "INTERNAL_SECRET_DISPATCH_NOTE",
+                trackingCode1);
 
         // Unknown job and bad tracking code return identical 404 structure & message
         MvcResult badCodeRes = mockMvc.perform(get("/api/public/track/" + jobNumber1)
@@ -663,7 +726,8 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of("reason", "Unauthorized cancel"))))
                 .andExpect(status().isNotFound());
 
-        // Verified customer providing matching Job Number + Tracking Code links and manages their walk-in booking
+        // Verified customer providing matching Tracking Code alone (without job number) links and manages their walk-in booking
+        Map<String, String> walkInEmailOtp = requestEmailOtp("suresh.walkin@example.test", "Suresh Nair");
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -671,7 +735,8 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
                                 "phone", "9800011223",
                                 "email", "suresh.walkin@example.test",
                                 "password", "sureshPass123",
-                                "verificationJobNumber", walkInJobNumber,
+                                "emailOtp", walkInEmailOtp.get("emailOtp"),
+                                "otpToken", walkInEmailOtp.get("otpToken"),
                                 "verificationTrackingCode", walkInTrackingCode
                         ))))
                 .andExpect(status().isCreated());
@@ -693,6 +758,368 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of("reason", "Rescheduling next week"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+    @org.junit.jupiter.api.io.TempDir
+    static java.nio.file.Path photoDir;
+
+    @org.springframework.test.context.DynamicPropertySource
+    static void photoConfiguration(org.springframework.test.context.DynamicPropertyRegistry properties) {
+        properties.add("techvisit.photo-directory", () -> photoDir.toString());
+    }
+
+    @Autowired
+    private com.techvisit.repository.RepairReviewRepository reviews;
+    @Autowired
+    private com.techvisit.security.JwtService jwt;
+
+    private String bearer(User user) {
+        return "Bearer " + jwt.generateToken(new com.techvisit.security.TechVisitUserPrincipal(user));
+    }
+
+    private Map<String, Object> twoProblems() {
+        var body = new java.util.HashMap<>(buildBookingPayload("Sam", "9000001001", "Indiranagar",
+                LocalDate.now(IST).plusDays(1).atTime(14, 0).atZone(IST).toInstant(), "Display", null));
+        body.put("reportedIssues", List.of(
+                Map.of("category", "DISPLAY_SCREEN", "symptom", "Screen is cracked"),
+                Map.of("category", "POWER_BATTERY", "symptom", "Charging light stays red")));
+        return body;
+    }
+
+    private String customer() throws Exception {
+        return "Bearer " + registerCustomerAndGetToken("Sam", "9000001001", "sam@example.test", "test-user-001");
+    }
+
+    private MockMultipartFile image(String key) throws Exception {
+        var source = new java.awt.image.BufferedImage(32, 24, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var bytes = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(source, "png", bytes);
+        return new MockMultipartFile(key, "photo.png", "image/png", bytes.toByteArray());
+    }
+
+    @Test
+    void validatesPerIssuePhotosAndCleansUpFailedBookings() throws Exception {
+        String owner = customer();
+        var part = new MockMultipartFile("booking","request.json","application/json",objectMapper.writeValueAsBytes(twoProblems()));
+        long before = jobCardRepository.count();
+        try (var files = java.nio.file.Files.list(photoDir)) {
+            long count = files.count();
+            for (var invalid : List.of(
+                    new MockMultipartFile("photos_1", "invalid.jpg", "image/jpeg", new byte[]{1, 2}),
+                    new MockMultipartFile("photos_1", "large.jpg", "image/jpeg", new byte[5242881]),
+                    image("photos_2"))) {
+                mockMvc.perform(multipart("/api/public/requests").file(part).file(image("photos_0")).file(invalid)
+                        .header(HttpHeaders.AUTHORIZATION, owner)).andExpect(status().isBadRequest());
+            }
+            var png = image("photos_1");
+            mockMvc.perform(multipart("/api/public/requests").file(part).file(png).file(png).file(png).file(png)
+                    .header(HttpHeaders.AUTHORIZATION, owner)).andExpect(status().isBadRequest());
+            var emptyIssue = twoProblems();
+            emptyIssue.put("reportedIssues", java.util.Collections.singletonList(null));
+            mockMvc.perform(multipart("/api/public/requests")
+                    .file(new MockMultipartFile("booking", "request.json", "application/json",
+                            objectMapper.writeValueAsBytes(emptyIssue)))
+                    .file(image("photos_0")).header(HttpHeaders.AUTHORIZATION, owner))
+                    .andExpect(status().isBadRequest());
+            var wrong = new java.util.HashMap<>(twoProblems());
+            wrong.put("phone", "9000001078");
+            mockMvc.perform(multipart("/api/public/requests")
+                    .file(new MockMultipartFile("booking", "request.json", "application/json", objectMapper.writeValueAsBytes(wrong)))
+                    .file(png).header(HttpHeaders.AUTHORIZATION, owner)).andExpect(status().isBadRequest());
+            try (var after = java.nio.file.Files.list(photoDir)) {
+                assertThat(after.count()).isEqualTo(count);
+            }
+        }
+        assertThat(jobCardRepository.count()).isEqualTo(before);
+    }
+
+    @Test
+    void keepsPhotosOnTheRightProblemAndRestrictsThemAfterAcceptance() throws Exception {
+        String owner = customer();
+        var booking = new MockMultipartFile("booking","request.json","application/json",objectMapper.writeValueAsBytes(twoProblems()));
+        var response = mockMvc.perform(multipart("/api/public/requests").file(booking).file(image("photos_1"))
+                        .file(image("photos_1")).header(HttpHeaders.AUTHORIZATION, owner))
+                .andExpect(status().isCreated()).andReturn();
+        var created = objectMapper.readTree(response.getResponse().getContentAsString());
+        String number = created.get("jobNumber").asString();
+        var job = jobCardRepository.findByJobNumber(number).orElseThrow();
+        assertThat(job.getReportedIssues().getFirst().photoIds()).isEmpty();
+        var issue = job.getReportedIssues().getLast();
+        assertThat(issue.photoIds()).hasSize(2);
+        assertThat(issue.withOutcome(IssueOutcome.FIXED, "Done").photoIds()).isEqualTo(issue.photoIds());
+        String id = issue.photoIds().getFirst();
+        String photo = "/api/repair-photos/" + number + "/" + id;
+        mockMvc.perform(get("/api/public/track/" + number).header("X-Tracking-Code", created.get("trackingCode").asString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.issues[1].photoIds").isEmpty());
+        mockMvc.perform(get("/api/job-cards/available").header(HttpHeaders.AUTHORIZATION, bearer(tech2)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].issues[1].photoIds[0]").value(id));
+        for (String caller : List.of(owner, bearer(tech1), bearer(tech2), bearer(admin))) {
+            mockMvc.perform(get(photo).param("thumbnail","true").header(HttpHeaders.AUTHORIZATION, caller))
+                    .andExpect(status().isOk()).andExpect(header().string("Content-Type", "image/jpeg"));
+        }
+        mockMvc.perform(get(photo)).andExpect(status().isUnauthorized());
+        String other = "Bearer " + registerCustomerAndGetToken("Jo", "9000001098", "jo@example.test", "test-user-002");
+        mockMvc.perform(get(photo).header(HttpHeaders.AUTHORIZATION, other)).andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/job-cards/" + job.getId() + "/accept")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(tech1)).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("version",job.getVersion()))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.issues[1].photoIds[0]").value(id));
+        mockMvc.perform(get(photo).header(HttpHeaders.AUTHORIZATION, bearer(tech1))).andExpect(status().isOk());
+        mockMvc.perform(get(photo).header(HttpHeaders.AUTHORIZATION, bearer(tech2))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void reviewsAreAlwaysPublicEditableAndVisibleInTechnicianProfile() throws Exception {
+        String owner = customer();
+        String other = "Bearer " + registerCustomerAndGetToken("Jo", "9000001098", "jo@example.test", "test-user-002");
+        var booking = mockMvc.perform(post("/api/public/requests").header(HttpHeaders.AUTHORIZATION, owner)
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(twoProblems())))
+                .andExpect(status().isCreated()).andReturn();
+        String number = objectMapper.readTree(booking.getResponse().getContentAsString()).get("jobNumber").asString();
+        String url = "/api/customer/bookings/" + number + "/review";
+        String first = "{\"rating\":5,\"comment\":\"Very helpful\",\"shareComment\":true}";
+        mockMvc.perform(put(url).header(HttpHeaders.AUTHORIZATION, owner).contentType(MediaType.APPLICATION_JSON)
+                .content(first)).andExpect(status().isBadRequest());
+        transactionTemplate.executeWithoutResult(tx -> {
+            var job = jobCardRepository.findByJobNumber(number).orElseThrow();
+            job.setTechnician(tech1);
+            job.setStatus(JobStatus.COMPLETED);
+            job.setCompletedAt(clock.instant());
+            jobCardRepository.saveAndFlush(job);
+        });
+        mockMvc.perform(put(url).header(HttpHeaders.AUTHORIZATION, other).contentType(MediaType.APPLICATION_JSON)
+                .content(first)).andExpect(status().isNotFound());
+        for (int invalid : List.of(0, 6)) {
+            mockMvc.perform(put(url).header(HttpHeaders.AUTHORIZATION, owner).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"rating\":" + invalid + "}")).andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(put(url).header(HttpHeaders.AUTHORIZATION, owner).contentType(MediaType.APPLICATION_JSON)
+                .content(first)).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(0));
+        mockMvc.perform(put(url).header(HttpHeaders.AUTHORIZATION, owner).contentType(MediaType.APPLICATION_JSON)
+                .content(first)).andExpect(status().isConflict());
+        mockMvc.perform(get("/api/public/reviews")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].comment").value("Very helpful"))
+                .andExpect(jsonPath("$[0].customerName").value("Sam"))
+                .andExpect(jsonPath("$[0].jobNumber").doesNotExist());
+
+        // Even if client attempts shareComment=false, written customer feedback stays public
+        mockMvc.perform(put(url).header(HttpHeaders.AUTHORIZATION, owner).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"rating\":4,\"comment\":\"Helpful\",\"shareComment\":false,\"version\":0}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shareComment").value(true))
+                .andExpect(jsonPath("$.hidden").value(false));
+        assertThat(reviews.count()).isOne();
+        mockMvc.perform(get("/api/customer/bookings").header(HttpHeaders.AUTHORIZATION, owner))
+                .andExpect(jsonPath("$[0].technician.rating.average").value(4.0))
+                .andExpect(jsonPath("$[0].technician.rating.count").value(1))
+                .andExpect(jsonPath("$[0].review.comment").value("Helpful"));
+        mockMvc.perform(get("/api/public/reviews"))
+                .andExpect(jsonPath("$[0].comment").value("Helpful"))
+                .andExpect(jsonPath("$[0].helpfulCount").value(0))
+                .andExpect(jsonPath("$[0].notHelpfulCount").value(0));
+
+        // Admin views individual technician profile and sees that technician's public reviews; non-admin denied
+        mockMvc.perform(get("/api/users/technicians/" + tech1.getId() + "/profile")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(tech1)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/users/technicians/" + admin.getId() + "/profile")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(admin)))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/users/technicians/" + tech1.getId() + "/profile")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fullName").value(tech1.getFullName()))
+                .andExpect(jsonPath("$.email").value(tech1.getEmail()))
+                .andExpect(jsonPath("$.completedJobsCount").value(1))
+                .andExpect(jsonPath("$.rating.average").value(4.0))
+                .andExpect(jsonPath("$.rating.count").value(1))
+                .andExpect(jsonPath("$.reviews[0].customerName").value("Sam"))
+                .andExpect(jsonPath("$.reviews[0].comment").value("Helpful"))
+                .andExpect(jsonPath("$.recentJobs[0].jobNumber").value(number));
+
+        Long reviewId = reviews.findAll().getFirst().getId();
+        String voteUrl = "/api/reviews/" + reviewId + "/vote";
+        // Anonymous guests cannot read /api/reviews or like/dislike reviews
+        mockMvc.perform(get("/api/reviews")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post(voteUrl)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"helpful\":true}"))
+                .andExpect(status().isUnauthorized());
+
+        // Signed-in users can vote Helpful / Not Helpful, switch vote, or toggle off (1 vote per user)
+        mockMvc.perform(post(voteUrl).header(HttpHeaders.AUTHORIZATION, owner)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"helpful\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.helpfulCount").value(1))
+                .andExpect(jsonPath("$.notHelpfulCount").value(0))
+                .andExpect(jsonPath("$.myVote").value("HELPFUL"));
+        mockMvc.perform(post(voteUrl).header(HttpHeaders.AUTHORIZATION, owner)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"helpful\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.helpfulCount").value(0))
+                .andExpect(jsonPath("$.notHelpfulCount").value(1))
+                .andExpect(jsonPath("$.myVote").value("NOT_HELPFUL"));
+        mockMvc.perform(post(voteUrl).header(HttpHeaders.AUTHORIZATION, other)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"helpful\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.helpfulCount").value(1))
+                .andExpect(jsonPath("$.notHelpfulCount").value(1))
+                .andExpect(jsonPath("$.myVote").value("HELPFUL"));
+        mockMvc.perform(post(voteUrl).header(HttpHeaders.AUTHORIZATION, owner)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"helpful\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.helpfulCount").value(1))
+                .andExpect(jsonPath("$.notHelpfulCount").value(0))
+                .andExpect(jsonPath("$.myVote").value((Object) null));
+        mockMvc.perform(get("/api/reviews").header(HttpHeaders.AUTHORIZATION, other))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].helpfulCount").value(1))
+                .andExpect(jsonPath("$[0].myVote").value("HELPFUL"));
+        mockMvc.perform(get("/api/public/reviews"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].helpfulCount").value(1))
+                .andExpect(jsonPath("$[0].myVote").value((Object) null));
+
+        // Authenticated voting must NOT bump the review owner's edit optimistic-lock version
+        mockMvc.perform(put(url).header(HttpHeaders.AUTHORIZATION, owner).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"rating\":5,\"comment\":\"Still public\",\"shareComment\":true,\"version\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(2));
+        mockMvc.perform(get("/api/public/reviews"))
+                .andExpect(jsonPath("$[0].comment").value("Still public"));
+    }
+
+    @Test
+    void exposesOwnerTrackingCodeDetailedCalculationAndPaymentSettlement() throws Exception {
+        String owner = customer();
+        var bookingRes = mockMvc.perform(post("/api/public/requests")
+                        .header(HttpHeaders.AUTHORIZATION, owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(twoProblems())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode created = objectMapper.readTree(bookingRes.getResponse().getContentAsString());
+        String number = created.get("jobNumber").asString();
+        String initialCode = created.get("trackingCode").asString();
+
+        var job = jobCardRepository.findByJobNumber(number).orElseThrow();
+
+        // Owner sees initial tracking code; after admin rotation owner sees new code
+        mockMvc.perform(get("/api/customer/bookings/" + number).header(HttpHeaders.AUTHORIZATION, owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trackingCode").value(initialCode));
+
+        MvcResult rotated = mockMvc.perform(post("/api/job-cards/" + job.getId() + "/tracking-code")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(admin)))
+                .andExpect(status().isOk())
+                .andReturn();
+        String newCode = objectMapper.readTree(rotated.getResponse().getContentAsString()).get("trackingCode").asString();
+
+        mockMvc.perform(get("/api/customer/bookings/" + number).header(HttpHeaders.AUTHORIZATION, owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.trackingCode").value(newCode));
+
+        // Add part, approve quote, set labor & close completed job (total = 1180.00, due = 1180.00)
+        var part = new com.techvisit.entity.SparePart();
+        part.setPartName("OLED Panel");
+        part.setSku("DISP-001");
+        part.setUnitPrice(new java.math.BigDecimal("350.50"));
+        part.setStockQuantity(5);
+        part.setLowStockThreshold(1);
+        final var savedPart = sparePartRepository.saveAndFlush(part);
+
+        String techToken = bearer(tech1);
+        var ver = jobCardRepository.findByJobNumber(number).orElseThrow().getVersion();
+        ver = objectMapper.readTree(mockMvc.perform(post("/api/job-cards/" + job.getId() + "/accept")
+                        .header(HttpHeaders.AUTHORIZATION, techToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("version", ver))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("version").asLong();
+        ver = objectMapper.readTree(mockMvc.perform(patch("/api/job-cards/" + job.getId() + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, techToken).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "ON_THE_WAY", "version", ver))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("version").asLong();
+        ver = objectMapper.readTree(mockMvc.perform(patch("/api/job-cards/" + job.getId() + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, techToken).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("status", "ON_SITE", "version", ver))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("version").asLong();
+        String customerOtp = objectMapper.readTree(mockMvc.perform(get("/api/customer/bookings/" + number)
+                        .header(HttpHeaders.AUTHORIZATION, owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quoteApprovalOtp").isString())
+                .andReturn().getResponse().getContentAsString()).get("quoteApprovalOtp").asString();
+        ver = objectMapper.readTree(mockMvc.perform(post("/api/job-cards/" + job.getId() + "/quote")
+                        .header(HttpHeaders.AUTHORIZATION, techToken).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "diagnosis", "Screen & battery", "estimatedCost", 2000,
+                                "decision", "APPROVED", "approvalOtp", customerOtp, "version", ver))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("version").asLong();
+        ver = objectMapper.readTree(mockMvc.perform(post("/api/job-cards/" + job.getId() + "/parts")
+                        .header(HttpHeaders.AUTHORIZATION, techToken)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("sparePartId", savedPart.getId(), "quantityUsed", 2))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("version").asLong();
+        ver = objectMapper.readTree(mockMvc.perform(patch("/api/job-cards/" + job.getId() + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, techToken).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "status", "IN_REPAIR", "laborCharge", new java.math.BigDecimal("299.00"), "version", ver))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("version").asLong();
+
+        for (ReportedIssue iss : jobCardRepository.findByJobNumber(number).orElseThrow().getReportedIssues()) {
+            ver = objectMapper.readTree(mockMvc.perform(patch("/api/job-cards/" + job.getId() + "/issues/" + iss.issueId())
+                            .header(HttpHeaders.AUTHORIZATION, techToken).contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "outcome", "FIXED", "resolution", "Repaired cleanly", "version", ver))))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("version").asLong();
+        }
+        String completionOtp = objectMapper.readTree(mockMvc.perform(get("/api/customer/bookings/" + number)
+                        .header(HttpHeaders.AUTHORIZATION, owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quoteApprovalOtp").isString())
+                .andReturn().getResponse().getContentAsString()).get("quoteApprovalOtp").asString();
+        assertThat(completionOtp).isNotEqualTo(customerOtp);
+
+        mockMvc.perform(post("/api/job-cards/" + job.getId() + "/close")
+                        .header(HttpHeaders.AUTHORIZATION, techToken).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("summary", "Missing OTP", "version", ver))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.completionOtp").isNotEmpty());
+
+        mockMvc.perform(post("/api/job-cards/" + job.getId() + "/close")
+                        .header(HttpHeaders.AUTHORIZATION, techToken).contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "summary", "All fixed",
+                                "completionOtp", completionOtp,
+                                "version", ver))))
+                .andExpect(status().isOk());
+
+        // Customer sees full itemized parts, subtotal, taxPercent, totalCost, balanceDue, and no active OTP after closure
+        mockMvc.perform(get("/api/customer/bookings/" + number).header(HttpHeaders.AUTHORIZATION, owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quoteApprovalOtp").doesNotExist())
+                .andExpect(jsonPath("$.parts[0].partName").value("OLED Panel"))
+                .andExpect(jsonPath("$.parts[0].lineTotal").value(701.00))
+                .andExpect(jsonPath("$.subtotal").value(1000.00))
+                .andExpect(jsonPath("$.taxPercent").value(18.00))
+                .andExpect(jsonPath("$.taxAmount").value(180.00))
+                .andExpect(jsonPath("$.totalCost").value(1180.00))
+                .andExpect(jsonPath("$.balanceDue").value(1180.00));
+
+        // Customer pays via UPI -> balanceDue settles to 0.00, timeline records payment, second pay rejected 409
+        mockMvc.perform(post("/api/customer/bookings/" + number + "/pay")
+                        .header(HttpHeaders.AUTHORIZATION, owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"paymentMethod\":\"UPI\",\"paymentReference\":\"UPI-123456\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.advancePaid").value(1180.00))
+                .andExpect(jsonPath("$.balanceDue").value(0.00))
+                .andExpect(jsonPath("$.timeline[?(@.note =~ /.*UPI.*UPI-123456.*/)]").isNotEmpty());
+
+        mockMvc.perform(post("/api/customer/bookings/" + number + "/pay")
+                        .header(HttpHeaders.AUTHORIZATION, owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"paymentMethod\":\"CARD\"}"))
+                .andExpect(status().isConflict());
     }
 
     private Map<String, Object> buildBookingPayload(
@@ -768,15 +1195,35 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
         return objectMapper.readTree(result.getResponse().getContentAsString()).get("token").asString();
     }
 
+    private Map<String, String> requestEmailOtp(String email, String fullName) throws Exception {
+        MvcResult otpRes = mockMvc.perform(post("/api/auth/register/email-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", email,
+                                "fullName", fullName
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.otpToken").isString())
+                .andExpect(jsonPath("$.emailOtp").doesNotExist())
+                .andReturn();
+        String otpToken = objectMapper.readTree(otpRes.getResponse().getContentAsString()).get("otpToken").asString();
+        String emailOtp = recordingMailSender.getLastOtpFor(email);
+        assertThat(emailOtp).matches("\\d{6}");
+        return Map.of("emailOtp", emailOtp, "otpToken", otpToken);
+    }
+
     private String registerCustomerAndGetToken(String fullName, String phone, String email, String password)
             throws Exception {
+        Map<String, String> otp = requestEmailOtp(email, fullName);
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "fullName", fullName,
                                 "phone", phone,
                                 "email", email,
-                                "password", password
+                                "password", password,
+                                "emailOtp", otp.get("emailOtp"),
+                                "otpToken", otp.get("otpToken")
                         ))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.role").value("CUSTOMER"))

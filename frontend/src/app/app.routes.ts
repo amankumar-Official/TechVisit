@@ -5,7 +5,14 @@ export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    redirectTo: 'login',
+    title: 'TechVisit — Home Device Repair & Booking',
+    loadComponent: () =>
+      import('./features/home/home-page.component').then((m) => m.HomePageComponent),
+  },
+  {
+    path: 'home',
+    pathMatch: 'full',
+    redirectTo: '',
   },
   {
     path: 'login',
@@ -55,7 +62,7 @@ export const routes: Routes = [
   },
   {
     path: 'job-cards/new',
-    title: 'TechVisit — New Phone Booking',
+    title: 'TechVisit — Book for Customer',
     canActivate: [roleGuard('ADMIN')],
     loadComponent: () =>
       import('./features/job-cards/admin-create-job-page.component').then(
@@ -81,6 +88,15 @@ export const routes: Routes = [
       ),
   },
   {
+    path: 'technicians/:id',
+    title: 'TechVisit — Technician Profile',
+    canActivate: [roleGuard('ADMIN')],
+    loadComponent: () =>
+      import('./features/dashboard/technician-profile-page.component').then(
+        (m) => m.TechnicianProfilePageComponent,
+      ),
+  },
+  {
     path: 'inventory',
     title: 'TechVisit — Spare Parts Inventory',
     canActivate: [roleGuard('ADMIN')],
@@ -91,6 +107,6 @@ export const routes: Routes = [
   },
   {
     path: '**',
-    redirectTo: 'login',
+    redirectTo: '',
   },
 ];

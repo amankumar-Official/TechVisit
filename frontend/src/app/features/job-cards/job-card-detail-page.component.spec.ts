@@ -124,7 +124,7 @@ describe('JobCardDetailPageComponent (Phase 6 Repair & Admin Actions)', () => {
     fixture.detectChanges();
 
     // Closing while issues are PENDING must not call POST /close
-    component.closeForm.setValue({ summary: 'Attempt early close' });
+    component.closeForm.patchValue({ summary: 'Attempt early close' });
     component.submitCloseJob();
     httpMock.expectNone('/api/job-cards/21/close');
 
@@ -202,13 +202,16 @@ describe('JobCardDetailPageComponent (Phase 6 Repair & Admin Actions)', () => {
           ],
         }),
       );
+    httpMock.expectOne(`/api/public/slots?date=${component.scheduleForm.controls.visitDate.value}`).flush([]);
 
     await fixture.whenStable();
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Close Job as UNRESOLVED');
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Schedule Return Visit (Revisit Customer)');
+    expect(text).toContain('Close Job as UNRESOLVED');
   });
 
-  it('supports admin tracking-code rotation and PDF invoice Blob download', async () => {
+  it('supports admin tracking-code rotation and hides Download PDF Invoice and Customer & Visit Address', async () => {
     authService.login({ email: 'admin@techvisit.com', password: 'admin123' }).subscribe();
     httpMock.expectOne('/api/auth/login').flush({
       token: 'admin-jwt',
@@ -223,6 +226,11 @@ describe('JobCardDetailPageComponent (Phase 6 Repair & Admin Actions)', () => {
 
     httpMock.expectOne('/api/job-cards/21').flush(baseJob({ status: 'COMPLETED', version: 7 }));
     await fixture.whenStable();
+    fixture.detectChanges();
+
+    const adminText = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(adminText).not.toContain('Download PDF Invoice');
+    expect(adminText).not.toContain('Customer & Visit Address');
 
     const dialog = TestBed.inject(MatDialog);
     vi.spyOn(dialog, 'open').mockReturnValue({
@@ -238,20 +246,6 @@ describe('JobCardDetailPageComponent (Phase 6 Repair & Admin Actions)', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('TV-NEW-ROTATED-CODE');
-
-    const createObjSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-pdf');
-    const revokeObjSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    component.downloadInvoice();
-    const pdfReq = httpMock.expectOne('/api/job-cards/21/invoice');
-    expect(pdfReq.request.responseType).toBe('blob');
-    pdfReq.flush(new Blob(['%PDF-1.4'], { type: 'application/pdf' }), {
-      headers: { 'Content-Disposition': 'attachment; filename="invoice-TV-2026-0021.pdf"' },
-    });
-    expect(createObjSpy).toHaveBeenCalled();
-    expect(anchorClickSpy).toHaveBeenCalled();
-    expect(revokeObjSpy).toHaveBeenCalledWith('blob:mock-pdf');
-    anchorClickSpy.mockRestore();
   });
 
   it('reloads spare parts live on Refresh, orders Reported Issues before Closing Checklist, and unlocks ON_SITE revisit quote', async () => {
@@ -318,7 +312,7 @@ describe('JobCardDetailPageComponent (Phase 6 Repair & Admin Actions)', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    // Return-visit ON_SITE job with pre-populated prior APPROVED quote must still submit POST /quote
+    // Return-visit ON_SITE job continuing the already-approved charges & scope resumes directly without a duplicate OTP
     component.submitQuote();
     const revisitQuoteReq = httpMock.expectOne('/api/job-cards/21/quote');
     expect(revisitQuoteReq.request.body).toEqual({
@@ -379,7 +373,7 @@ describe('JobCardDetailPageComponent (Phase 6 Repair & Admin Actions)', () => {
 
     // Triple-clicking quote submit with a DECLINED revision while in-flight fires exactly 1 request,
     // and repeating the exact same declined revision afterward fires 0 additional requests.
-    component.quoteForm.setValue({
+    component.quoteForm.patchValue({
       diagnosis: 'Needs display assembly too',
       estimatedCost: 2500,
       decision: 'DECLINED',
@@ -573,5 +567,231 @@ describe('JobCardDetailPageComponent (Phase 6 Repair & Admin Actions)', () => {
     ]);
     expect(component.scheduleForm.controls.visitDate.value).toBe('2026-12-27');
     expect(component.scheduleForm.controls.visitStart.value).toBe('2026-12-27T08:30:00Z');
+  });
+
+  it('locks future workflow steps until the current step passes and requires 6-digit OTP for APPROVED quotes', async () => {
+    authService.login({ email: 'tech1@techvisit.com', password: 'tech123' }).subscribe();
+    httpMock.expectOne('/api/auth/login').flush({
+      token: 'tech-jwt',
+      email: 'tech1@techvisit.com',
+      fullName: 'Rohan Verma',
+      role: 'TECHNICIAN',
+    });
+
+    const fixture = TestBed.createComponent(JobCardDetailPageComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    // At ACCEPTED: only Step 1 (Start Travel) is active; Steps 2-6 are visibly rendered but strictly locked
+    httpMock.expectOne('/api/job-cards/21').flush(
+      baseJob({
+        status: 'ACCEPTED',
+        firstDepartedAt: null,
+        diagnosis: null,
+        estimatedCost: null,
+        estimateApprovedAt: null,
+        estimateDecision: null,
+        version: 1,
+      }),
+    );
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const step1Btn = host.querySelector('[data-testid="step-1-btn"]') as HTMLButtonElement;
+    const step2Btn = host.querySelector('[data-testid="step-2-btn"]') as HTMLButtonElement;
+    const step3Btn = host.querySelector('[data-testid="step-3-btn"]') as HTMLButtonElement;
+    const step4PartBtn = host.querySelector('[data-testid="step-4-part-btn"]') as HTMLButtonElement;
+    const step6Btn = host.querySelector('[data-testid="step-6-btn"]') as HTMLButtonElement;
+
+    expect(step1Btn.disabled).toBe(false);
+    expect(step2Btn.disabled).toBe(true);
+    expect(step3Btn.disabled).toBe(true);
+    expect(step4PartBtn.disabled).toBe(true);
+    expect(step6Btn.disabled).toBe(true);
+
+    // Calling out-of-order methods sends zero HTTP requests
+    component.advanceStage('ON_SITE');
+    component.submitQuote();
+    component.addPart();
+    component.submitCloseJob();
+    httpMock.expectNone('/api/job-cards/21/status');
+    httpMock.expectNone('/api/job-cards/21/quote');
+    httpMock.expectNone('/api/job-cards/21/parts');
+    httpMock.expectNone('/api/job-cards/21/close');
+
+    // Step 1 -> ON_THE_WAY unlocks Step 2 while Steps 3-6 stay locked
+    component.advanceStage('ON_THE_WAY');
+    httpMock.expectOne('/api/job-cards/21/status').flush(
+      baseJob({
+        status: 'ON_THE_WAY',
+        diagnosis: null,
+        estimatedCost: null,
+        estimateApprovedAt: null,
+        estimateDecision: null,
+        version: 2,
+      }),
+    );
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect((host.querySelector('[data-testid="step-1-btn"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((host.querySelector('[data-testid="step-2-btn"]') as HTMLButtonElement).disabled).toBe(false);
+    expect((host.querySelector('[data-testid="step-3-btn"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((host.querySelector('[data-testid="step-4-part-btn"]') as HTMLButtonElement).disabled).toBe(true);
+
+    // Step 2 -> ON_SITE unlocks Step 3 while Steps 4-6 stay locked
+    component.advanceStage('ON_SITE');
+    httpMock.expectOne('/api/job-cards/21/status').flush(
+      baseJob({
+        status: 'ON_SITE',
+        diagnosis: null,
+        estimatedCost: null,
+        estimateApprovedAt: null,
+        estimateDecision: null,
+        version: 3,
+      }),
+    );
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect((host.querySelector('[data-testid="step-2-btn"]') as HTMLButtonElement).disabled).toBe(true);
+    expect((host.querySelector('[data-testid="step-3-btn"]') as HTMLButtonElement).disabled).toBe(false);
+    expect((host.querySelector('[data-testid="step-4-part-btn"]') as HTMLButtonElement).disabled).toBe(true);
+
+    // Step 3 APPROVED quote without 6-digit OTP is rejected before hitting API
+    component.quoteForm.patchValue({
+      diagnosis: 'Thermal paste dry and DC jack loose',
+      estimatedCost: 1500,
+      decision: 'APPROVED',
+      approvalOtp: '123',
+    });
+    component.submitQuote();
+    httpMock.expectNone('/api/job-cards/21/quote');
+
+    // Valid 6-digit customer OTP succeeds and unlocks Step 4 & Step 5
+    component.quoteForm.controls.approvalOtp.setValue('654321');
+    component.submitQuote();
+    const quoteReq = httpMock.expectOne('/api/job-cards/21/quote');
+    expect(quoteReq.request.body).toEqual({
+      diagnosis: 'Thermal paste dry and DC jack loose',
+      estimatedCost: 1500,
+      decision: 'APPROVED',
+      approvalOtp: '654321',
+      version: 3,
+    });
+    quoteReq.flush(
+      baseJob({
+        status: 'IN_REPAIR',
+        diagnosis: 'Thermal paste dry and DC jack loose',
+        estimatedCost: 1500,
+        estimateDecision: 'APPROVED',
+        version: 4,
+      }),
+    );
+    httpMock.expectOne('/api/spare-parts').flush([]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect((host.querySelector('[data-testid="step-4-part-btn"]') as HTMLButtonElement).disabled).toBe(false);
+    expect((host.querySelector('[data-testid="step-6-btn"]') as HTMLButtonElement).disabled).toBe(true);
+
+    // Fix both issues to unlock Step 6, then enforce final Completion OTP #2 for COMPLETED close
+    const [i1, i2] = baseJob().issues;
+    component.getIssueControls(i1 as never).outcome.setValue('FIXED');
+    component.getIssueControls(i1 as never).resolution.setValue('Reballed power IC');
+    component.saveIssueOutcome(i1 as never);
+    httpMock.expectOne('/api/job-cards/21/issues/iss-1').flush(
+      baseJob({
+        status: 'IN_REPAIR',
+        version: 5,
+        issues: [{ ...i1, outcome: 'FIXED', resolution: 'Reballed power IC' }, i2],
+      }),
+    );
+    component.getIssueControls(i2 as never).outcome.setValue('FIXED');
+    component.getIssueControls(i2 as never).resolution.setValue('Replaced keys');
+    component.saveIssueOutcome(i2 as never);
+    httpMock.expectOne('/api/job-cards/21/issues/iss-2').flush(
+      baseJob({
+        status: 'IN_REPAIR',
+        version: 6,
+        issues: [
+          { ...i1, outcome: 'FIXED', resolution: 'Reballed power IC' },
+          { ...i2, outcome: 'FIXED', resolution: 'Replaced keys' },
+        ],
+      }),
+    );
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect((host.querySelector('[data-testid="step-6-btn"]') as HTMLButtonElement).disabled).toBe(false);
+    component.closeForm.patchValue({ summary: 'All work fixed cleanly' });
+    component.submitCloseJob();
+    httpMock.expectNone('/api/job-cards/21/close');
+
+    component.closeForm.controls.completionOtp.setValue('778899');
+    component.submitCloseJob();
+    const closeReq = httpMock.expectOne('/api/job-cards/21/close');
+    expect(closeReq.request.body).toEqual({
+      summary: 'All work fixed cleanly',
+      completionOtp: '778899',
+      version: 6,
+    });
+    closeReq.flush(baseJob({ status: 'COMPLETED', version: 7 }));
+  });
+
+  it('shows customer revisit scheduler on UNRESOLVED jobs and allows rescheduling', async () => {
+    authService.login({ email: 'tech1@techvisit.com', password: 'tech123' }).subscribe();
+    httpMock.expectOne('/api/auth/login').flush({
+      token: 'tech-jwt',
+      email: 'tech1@techvisit.com',
+      fullName: 'Rohan Verma',
+      role: 'TECHNICIAN',
+    });
+
+    const fixture = TestBed.createComponent(JobCardDetailPageComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/job-cards/21').flush(
+      baseJob({
+        status: 'UNRESOLVED',
+        version: 8,
+        issues: [
+          { ...baseJob().issues[0], outcome: 'FIXED', resolution: 'Fixed power cable' },
+          { ...baseJob().issues[1], outcome: 'UNRESOLVED', resolution: 'Need new keycap set' },
+        ],
+      }),
+    );
+    const initialDate = component.scheduleForm.controls.visitDate.value;
+    httpMock.expectOne(`/api/public/slots?date=${initialDate}`).flush([
+      {
+        visitStart: `${initialDate}T08:30:00Z`,
+        visitEnd: `${initialDate}T10:30:00Z`,
+        timeZone: 'Asia/Kolkata',
+      },
+    ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-testid="tech-revisit-card"]')).not.toBeNull();
+    expect(host.textContent).toContain('Schedule Return Visit (Revisit Customer)');
+
+    const toggleBtn = host.querySelector<HTMLButtonElement>(
+      '[data-testid="toggle-timeline-btn"]',
+    )!;
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector('[data-testid="timeline-body"]')).toBeNull();
+
+    toggleBtn.click();
+    fixture.detectChanges();
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(host.querySelector('[data-testid="timeline-body"]')).not.toBeNull();
+
+    toggleBtn.click();
+    fixture.detectChanges();
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+    expect(host.querySelector('[data-testid="timeline-body"]')).toBeNull();
   });
 });

@@ -100,9 +100,11 @@
   margin: 0;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   color: #1e293b;
   font-size: 0.9rem;
+  overflow-wrap: anywhere;
 }
 
 .tv-symptoms-heading {
@@ -130,4 +132,53 @@
   text-align: center;
   color: #64748b;
   padding: 12px;
+}
+
+.tv-job-card {
+  overflow-wrap: anywhere;
+}
+.tv-job-card__body {
+  flex: 1;
+}
+.tv-job-reference {
+  display: block;
+  color: var(--muted);
+  font-size: 0.84rem;
+  letter-spacing: 0.025em;
+  font-weight: 400;
+  line-height: 1.7;
+}
+.tv-job-card mat-card-actions {
+  padding: 14px 16px 16px;
+  margin-top: 10px;
+  border-top: 1px solid #ecf0f6;
+}
+.tv-window-row {
+  margin: 4px 0;
+  padding: 10px;
+  border-radius: 10px;
+  color: #1943b5;
+  background: #edf3ff;
+  font-weight: 700;
+}
+.tv-window-row mat-icon,
+.tv-meta-row mat-icon {
+  flex-shrink: 0;
+}
+.tv-symptoms-list {
+  line-height: 1.5;
+}
+@media (max-width: 600px) {
+  .tv-job-card mat-card-actions > *,
+  .tv-filter-bar mat-form-field {
+    width: 100%;
+  }
+  .tv-filter-bar {
+    gap: 2px;
+  }
+  .tv-filter-actions {
+    padding-bottom: 0;
+    flex-wrap: wrap;
+    width: 100%;
+  }
 }

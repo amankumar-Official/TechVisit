@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 148" fill="none">
+<defs><linearGradient id="metal" x2="1" y2="0"><stop offset="0.000" stop-color="#57647b"/><stop offset="0.200" stop-color="#f7fbff"/><stop offset="0.400" stop-color="#8c99b4"/><stop offset="0.600" stop-color="#d4dcea"/><stop offset="0.800" stop-color="#738196"/><stop offset="1.000" stop-color="#b6c1d3"/></linearGradient><linearGradient id="dark" x2="1" y2=".8"><stop offset="0.000" stop-color="#475269"/><stop offset="0.333" stop-color="#111728"/><stop offset="0.667" stop-color="#384964"/><stop offset="1.000" stop-color="#0d1322"/></linearGradient><linearGradient id="glass" x2="1" y2=".8"><stop offset="0.000" stop-color="#040719"/><stop offset="0.500" stop-color="#2f394c"/><stop offset="1.000" stop-color="#121622"/></linearGradient><linearGradient id="paint" x2="1" y2=".8"><stop offset="0.000" stop-color="#ffe3bd"/><stop offset="0.250" stop-color="#ff9c88"/><stop offset="0.500" stop-color="#ff7588"/><stop offset="0.750" stop-color="#b64cbb"/><stop offset="1.000" stop-color="#4a2d8d"/></linearGradient><linearGradient id="wave" x1=".3" x2=".6" y1="0" y2="1"><stop offset="0.000" stop-color="#4a2d8d"/><stop offset="0.250" stop-color="#b64cbb"/><stop offset="0.500" stop-color="#ff7588"/><stop offset="0.750" stop-color="#ff9c88"/><stop offset="1.000" stop-color="#ffe3bd"/></linearGradient><linearGradient id="reflection" x2=".3" y2=".93"><stop offset="0.000" stop-color="#fbfdff"/><stop offset="0.500" stop-color="#bccce0"/><stop offset="1.000" stop-color="#899ab2"/></linearGradient><filter id="shadow" x="-50%" y="-150%" width="200%" height="400%"><feGaussianBlur stdDeviation="3"/></filter></defs>
+<ellipse cx="110" cy="135" rx="53" ry="4" fill="#182e58" opacity=".18" filter="url(#shadow)"/>
+<g transform="rotate(10 104 78)">
+<rect x="69" y="11" width="89" height="120" rx="8" fill="url(#metal)" stroke="#667080"/>
+<rect x="69.5" y="11.5" width="86.5" height="118.6" rx="7.4" fill="#111524"/>
+<clipPath id="screen"><rect x="74" y="16" width="78" height="110" rx="4"/></clipPath>
+<g clip-path="url(#screen)"><path d="M72 14h84v115H72z" fill="url(#paint)"/>
+<ellipse cx="120" cy="121" rx="78" ry="56" fill="url(#wave)"/>
+<path d="M66 69C107 115 157 27 162 4v81Q110 140 66 69" fill="url(#paint)"/>
+<path d="M57 35Q107 17 148 73T163 141L141 115Q138 44 57 35Z" fill="url(#wave)"/>
+<path d="M100 123h26" stroke="white" stroke-linecap="round"/></g>
+</g>
+<path d="m149 134 32-91q2.5-5 5 .6l-32 92-5 5Z" fill="url(#reflection)" stroke="#969baa" stroke-width=".8"/>
+</svg>

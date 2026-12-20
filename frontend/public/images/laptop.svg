@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 148" fill="none">
+<defs><linearGradient id="metal" x2="1" y2="0"><stop offset="0.000" stop-color="#57647b"/><stop offset="0.200" stop-color="#f7fbff"/><stop offset="0.400" stop-color="#8c99b4"/><stop offset="0.600" stop-color="#d4dcea"/><stop offset="0.800" stop-color="#738196"/><stop offset="1.000" stop-color="#b6c1d3"/></linearGradient><linearGradient id="dark" x2="1" y2=".8"><stop offset="0.000" stop-color="#475269"/><stop offset="0.333" stop-color="#111728"/><stop offset="0.667" stop-color="#384964"/><stop offset="1.000" stop-color="#0d1322"/></linearGradient><linearGradient id="glass" x2="1" y2=".8"><stop offset="0.000" stop-color="#040719"/><stop offset="0.500" stop-color="#2f394c"/><stop offset="1.000" stop-color="#121622"/></linearGradient><linearGradient id="paint" x2="1" y2=".8"><stop offset="0.000" stop-color="#b5fbf4"/><stop offset="0.250" stop-color="#40d0c2"/><stop offset="0.500" stop-color="#128a9f"/><stop offset="0.750" stop-color="#103f67"/><stop offset="1.000" stop-color="#0a183e"/></linearGradient><linearGradient id="wave" x1=".3" x2=".6" y1="0" y2="1"><stop offset="0.000" stop-color="#0a183e"/><stop offset="0.250" stop-color="#103f67"/><stop offset="0.500" stop-color="#128a9f"/><stop offset="0.750" stop-color="#40d0c2"/><stop offset="1.000" stop-color="#b5fbf4"/></linearGradient><linearGradient id="reflection" x2=".3" y2=".93"><stop offset="0.000" stop-color="#fbfdff"/><stop offset="0.500" stop-color="#bccce0"/><stop offset="1.000" stop-color="#899ab2"/></linearGradient><filter id="shadow" x="-50%" y="-150%" width="200%" height="400%"><feGaussianBlur stdDeviation="3"/></filter></defs>
+<ellipse cx="110" cy="135" rx="72" ry="4" fill="#182e58" opacity=".18" filter="url(#shadow)"/>
+<g transform="matrix(.99 .04 -.08 1 8 -3)">
+<rect x="40" y="21" width="153" height="98" rx="6" fill="url(#metal)" stroke="#6f7887"/>
+<rect x="40" y="22" width="151.5" height="97" rx="5" fill="#111521"/>
+<clipPath id="screen"><rect x="44" y="26" width="143.5" height="87" rx="2"/></clipPath>
+<g clip-path="url(#screen)"><rect x="43" y="25" width="146" height="90" fill="url(#paint)"/>
+<path d="M26 58Q67 97 124 48T214 33L191 148H42Z" fill="url(#wave)"/>
+<path d="M23 83C124 108 121 23 198 69V132H36Z" fill="url(#paint)"/>
+<path d="M42 115Q84 89 142 91T213 60V135H44Z" fill="url(#wave)"/>
+</g><rect x="104" y="24" width="23" height="6" rx="2" fill="#101521"/>
+<path d="M40 118H192L166 132H10Z" fill="url(#reflection)" stroke="#9fa7b5"/><path d="M46 119h132l-13 7H31Z" fill="#273445"/>
+<path d="M90 126h26l-7 5H80Z" fill="#bfc7d1"/><path d="M10 132H166L192 118v3l-24 14H18q-6 0-8-3Z" fill="url(#metal)" stroke="#7c8493" stroke-width=".65"/>
+<path d="M75 132h26" stroke="#6b7180" stroke-width="1.3"/></g>
+</svg>

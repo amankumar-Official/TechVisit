@@ -17,6 +17,6 @@ public record AvailableJobCardDto(
         Instant visitEnd,
         Long version
 ) {
-    public record AvailableQueueIssueDto(IssueCategory category, String symptom) {
+    public record AvailableQueueIssueDto(IssueCategory category, String symptom, List<String> photoIds) {
     }
 }

@@ -93,24 +93,10 @@ describe('BookingPageComponent', () => {
     });
     fixture.detectChanges();
 
-    // Queue preview stays hidden until clicking "Preview Queue View"
-    expect((fixture.nativeElement as HTMLElement).querySelector('.tv-preview-card')).toBeNull();
-    const previewToggle = (fixture.nativeElement as HTMLElement).querySelector(
-      '[data-testid="toggle-queue-preview-btn"]',
-    ) as HTMLButtonElement;
-    expect(previewToggle.textContent).toContain('Preview Queue View');
-    previewToggle.click();
-    fixture.detectChanges();
-
-    // Preview must show shared symptoms/area/model and never private details or phone/address
-    const previewText = (fixture.nativeElement as HTMLElement).querySelector('.tv-preview-card')?.textContent ?? '';
-    expect(previewText).toContain('Lenovo ThinkPad X1 Carbon');
-    expect(previewText).toContain('Laptop runs only on its charger');
-    expect(previewText).toContain('Overheats during calls');
-    expect(previewText).toContain('Two keys unresponsive');
-    expect(previewText).not.toContain('98765-43210');
-    expect(previewText).not.toContain('14, 12th Main Road');
-    expect(previewText).not.toContain('Battery slightly warm');
+    // Queue preview is permanently removed
+    const hostEl = fixture.nativeElement as HTMLElement;
+    expect(hostEl.querySelector('.tv-preview-card')).toBeNull();
+    expect(hostEl.querySelector('[data-testid="toggle-queue-preview-btn"]')).toBeNull();
 
     component.submitBooking();
     const postReq = httpMock.expectOne('/api/public/requests');
@@ -128,10 +114,12 @@ describe('BookingPageComponent', () => {
     fixture.detectChanges();
 
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('[data-testid="created-job-number"]')?.textContent?.trim()).toBe('TV-2026-0001');
-    expect(compiled.querySelector('[data-testid="created-tracking-code"]')?.textContent?.trim()).toBe(
-      'TV-SECRET-CODE-123',
+    expect(compiled.querySelector('[data-testid="created-job-number"]')?.textContent?.trim()).toBe(
+      'TV-2026-0001',
     );
+    expect(
+      compiled.querySelector('[data-testid="created-tracking-code"]')?.textContent?.trim(),
+    ).toBe('TV-SECRET-CODE-123');
 
     const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     (compiled.querySelector('.tv-track-handoff-btn') as HTMLButtonElement).click();
@@ -286,5 +274,62 @@ describe('BookingPageComponent', () => {
     ]);
     expect(component.bookingForm.controls.visitDate.value).toBe('2026-12-24');
     expect(component.bookingForm.controls.visitStart.value).toBe('2026-12-24T08:30:00Z');
+  });
+
+  it('shows a retry when availability fails and keeps the date the customer selected', () => {
+    const fixture = TestBed.createComponent(BookingPageComponent);
+    fixture.detectChanges();
+    const day = fixture.componentInstance.minDateIso;
+    const failed = httpMock.expectOne(
+      (r) => r.url === '/api/public/slots' && r.params.get('date') === day,
+    );
+    failed.flush(null, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.tv-empty-slots')?.textContent).toContain('Try again');
+    el.querySelector<HTMLButtonElement>('.tv-empty-slots button')!.click();
+    httpMock
+      .expectOne((r) => r.url === '/api/public/slots' && r.params.get('date') === day)
+      .flush([
+        { visitStart: day + 'T08:30:00Z', visitEnd: day + 'T10:30:00Z', timeZone: 'Asia/Kolkata' },
+      ]);
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.tv-slot-option').length).toBe(1);
+    expect(fixture.componentInstance.bookingForm.controls.visitDate.value).toBe(day);
+  });
+
+  it('requires a model and symptom before advancing, and keeps details when going back', () => {
+    const fixture = TestBed.createComponent(BookingPageComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+    const day = component.minDateIso;
+    httpMock
+      .expectOne((r) => r.url === '/api/public/slots')
+      .flush([
+        { visitStart: day + 'T08:30:00Z', visitEnd: day + 'T10:30:00Z', timeZone: 'Asia/Kolkata' },
+      ]);
+    const el = fixture.nativeElement as HTMLElement;
+    const next = el.querySelector<HTMLButtonElement>('.tv-submit-btn')!;
+    next.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[aria-current]')?.textContent).toContain('Device');
+    component.bookingForm.controls.deviceBrandModel.setValue('IdeaPad 5');
+    component.reportedIssues.at(0).controls.symptom.setValue('Turns off randomly');
+    next.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[aria-current]')?.textContent).toContain('Visit time');
+    expect(el.querySelector('.tv-booking-form')?.classList.contains('ng-submitted')).toBe(false);
+    next.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[aria-current]')?.textContent).toContain('Address');
+    expect(el.querySelector('.tv-booking-form')?.classList.contains('ng-submitted')).toBe(false);
+    expect(component.bookingForm.controls.area.touched).toBe(false);
+    expect(component.bookingForm.controls.postalCode.touched).toBe(false);
+    expect(component.bookingForm.controls.addressLine.touched).toBe(false);
+    el.querySelector<HTMLButtonElement>('.booking-steps li.done button')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[aria-current]')?.textContent).toContain('Device');
+    expect(component.reportedIssues.at(0).controls.symptom.value).toBe('Turns off randomly');
+    httpMock.expectNone('/api/public/requests');
   });
 });

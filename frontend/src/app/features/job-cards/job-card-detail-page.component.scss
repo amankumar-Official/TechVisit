@@ -14,8 +14,7 @@
 .tv-top-bar,
 .tv-rotated-body,
 .tv-part-row,
-.tv-issue-item__head,
-.tv-timeline-row__head {
+.tv-issue-item__head {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -24,13 +23,11 @@
 
 .tv-rotated-body,
 .tv-part-row,
-.tv-issue-item__head,
-.tv-timeline-row__head {
+.tv-issue-item__head {
   flex-wrap: wrap;
 }
 
-.tv-issue-item__head,
-.tv-timeline-row__head {
+.tv-issue-item__head {
   margin-bottom: 6px;
 }
 
@@ -84,11 +81,6 @@
   flex-wrap: wrap;
   gap: 10px;
   padding: 8px 16px 16px;
-}
-
-.tv-detail-actions button,
-.tv-detail-actions a {
-  max-width: 100%;
 }
 
 .tv-rotated-card {
@@ -206,7 +198,7 @@
 }
 
 .tv-date-field {
-  max-width: 260px;
+  width: min(260px, 100%);
 }
 
 .tv-slot-grid {
@@ -254,7 +246,6 @@
 }
 
 .tv-issues-stack,
-.tv-timeline-stack,
 .tv-parts-list {
   display: flex;
   flex-direction: column;
@@ -263,7 +254,6 @@
 }
 
 .tv-issue-item,
-.tv-timeline-row,
 .tv-part-row {
   padding: 12px;
   border-radius: 8px;
@@ -275,8 +265,7 @@
 
 .tv-issue-symptom,
 .tv-issue-private,
-.tv-issue-resolution,
-.tv-note {
+.tv-issue-resolution {
   margin: 4px 0 0;
   color: #1e293b;
 }
@@ -300,23 +289,6 @@
   flex: 1 1 220px;
 }
 
-.tv-timeline-badges {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tv-internal-chip {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: #f1f5f9;
-  border: 1px solid #cbd5e1;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #334155;
-}
-
-.tv-time,
 .tv-actor {
   font-size: 0.8rem;
   color: #64748b;
@@ -329,5 +301,9 @@
 
   .tv-header-badge {
     margin-left: 0;
+  }
+
+  .tv-date-field {
+    width: 100%;
   }
 }

@@ -1,0 +1,202 @@
+.tv-tech-profile-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tv-top-bar,
+.tv-hero-card,
+.tv-hero-main,
+.tv-name-row,
+.tv-review-top,
+.tv-review-rating,
+.tv-job-row,
+.tv-job-right {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.tv-hero-main,
+.tv-name-row,
+.tv-review-rating,
+.tv-job-right {
+  justify-content: flex-start;
+}
+
+.tv-avatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 14px;
+  background: #e6efff;
+  color: var(--accent, #2454e9);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tv-name-row h1 {
+  margin: 0;
+  color: #0f2942;
+  font-size: 1.55rem;
+}
+
+.tv-meta-line,
+.tv-review-date,
+.tv-empty-msg,
+.tv-job-sub {
+  margin: 3px 0 0;
+  color: #475569;
+  font-size: 0.9rem;
+}
+
+.tv-status-pill {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 0.78rem;
+  font-weight: 700;
+
+  &--inactive {
+    background: #fee2e2;
+    color: #991b1b;
+  }
+}
+
+.tv-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 16px;
+}
+
+.tv-rating-body,
+.tv-kpi-list,
+.tv-reviews-section,
+.tv-reviews-list,
+.tv-jobs-section,
+.tv-jobs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.tv-score-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: #475569;
+}
+
+.tv-score-big {
+  font-size: 1.75rem;
+  color: #0f2942;
+}
+
+.tv-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tv-bucket-row {
+  display: grid;
+  grid-template-columns: 36px 1fr 28px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.tv-bucket-track {
+  height: 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.tv-bucket-fill {
+  height: 100%;
+  background: #0c7c3f;
+  border-radius: 999px;
+}
+
+.tv-bucket-count {
+  text-align: right;
+  color: #475569;
+}
+
+.tv-kpi-item,
+.tv-review-card,
+.tv-job-row {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.tv-kpi-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  strong {
+    font-size: 1.15rem;
+    color: #0f2942;
+  }
+}
+
+.tv-review-card {
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tv-stars {
+  color: #cbd5e1;
+  font-size: 1.1rem;
+
+  .filled {
+    color: #0c7c3f;
+  }
+}
+
+.tv-review-comment {
+  margin: 0;
+  color: #0f172a;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+
+  &--muted {
+    color: #64748b;
+    font-style: italic;
+  }
+}
+
+.tv-review-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 0.86rem;
+  color: #475569;
+}
+
+.tv-job-link {
+  color: #0f3d5e;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.tv-error-card {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #991b1b;
+}

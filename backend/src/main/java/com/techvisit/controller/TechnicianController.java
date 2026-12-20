@@ -1,6 +1,7 @@
 package com.techvisit.controller;
 
 import com.techvisit.dto.admin.CreateTechnicianRequest;
+import com.techvisit.dto.admin.TechnicianProfileResponse;
 import com.techvisit.dto.admin.TechnicianSummaryDto;
 import com.techvisit.dto.admin.UpdateTechnicianActiveRequest;
 import com.techvisit.service.TechnicianService;
@@ -27,6 +28,11 @@ public class TechnicianController {
     @GetMapping
     public ResponseEntity<List<TechnicianSummaryDto>> listTechnicians() {
         return ResponseEntity.ok(technicianService.listTechnicians());
+    }
+
+    @GetMapping("/{id}/profile")
+    public ResponseEntity<TechnicianProfileResponse> getTechnicianProfile(@PathVariable Long id) {
+        return ResponseEntity.ok(technicianService.getTechnicianProfile(id));
     }
 
     @PostMapping

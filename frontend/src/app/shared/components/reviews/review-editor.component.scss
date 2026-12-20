@@ -1,0 +1,145 @@
+.prompt,
+.actions {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.prompt {
+  padding: 18px;
+  border-radius: 16px;
+  background: #eff5ff;
+  border: 1px solid #c8dafa;
+}
+.prompt div {
+  flex: 1 1 190px;
+  min-width: 0;
+}
+p {
+  margin: 5px 0;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.gold {
+  color: #aa6000;
+  margin-inline: 6px;
+}
+dialog {
+  padding: 26px;
+  border-radius: 22px;
+  border: 0;
+  width: min(94vw, 470px);
+  max-width: min(94vw, 470px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  color: var(--ink);
+  box-shadow: 0 20px 60px #071f4433;
+}
+dialog::backdrop {
+  background: #101f3e85;
+  backdrop-filter: blur(3px);
+}
+h2 {
+  margin: 0;
+  letter-spacing: -0.04em;
+}
+fieldset {
+  border: 0;
+  margin: 20px 0;
+  text-align: center;
+  padding: 14px 4px;
+  background: #f6f8fd;
+  border-radius: 14px;
+}
+legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.stars {
+  display: flex;
+  justify-content: center;
+}
+.stars label {
+  position: relative;
+  cursor: pointer;
+  color: #8c9ab4;
+  font-size: 2.55rem;
+  width: 47px;
+  line-height: 1.2;
+}
+.stars input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.stars label:focus-within {
+  outline: 2px solid var(--accent);
+  border-radius: 6px;
+}
+.stars .filled {
+  color: #eb9900;
+}
+.stars label:hover {
+  transform: scale(1.08);
+}
+.text {
+  display: block;
+  font-weight: 700;
+}
+textarea {
+  display: block;
+  box-sizing: border-box;
+  font:
+    400 1rem/1.45 'DM Sans',
+    sans-serif;
+  border: 1px solid #97a7c0;
+  border-radius: 12px;
+  width: 100%;
+  padding: 12px;
+  margin-top: 8px;
+  resize: vertical;
+}
+small {
+  color: var(--muted);
+}
+.consent {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  font-size: 0.91rem;
+  line-height: 1.4;
+  margin-top: 14px;
+  cursor: pointer;
+}
+.consent input {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.actions {
+  margin-top: 24px;
+  justify-content: flex-end;
+}
+.error {
+  color: #ac2335;
+}
+@media (max-width: 420px) {
+  dialog {
+    padding: 18px;
+  }
+  .stars label {
+    width: 40px;
+    font-size: 2.1rem;
+  }
+}

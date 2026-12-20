@@ -44,6 +44,7 @@ import com.techvisit.repository.JobStatusHistoryRepository;
 import com.techvisit.repository.SparePartRepository;
 import com.techvisit.repository.UserRepository;
 import com.techvisit.security.TechVisitUserPrincipal;
+import com.techvisit.security.TrackingCodeCipher;
 import com.techvisit.util.PricingCalculator;
 import com.techvisit.util.SensitiveTextValidator;
 import com.techvisit.util.ShopWindowUtils;
@@ -78,6 +79,7 @@ public class JobCardService {
     private final ShopCapacityService shopCapacityService;
     private final JobMapper jobMapper;
     private final TechVisitProperties properties;
+    private final TrackingCodeCipher trackingCodeCipher;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -208,6 +210,7 @@ public class JobCardService {
         Instant now = Instant.now(clock);
         job.setTechnician(null);
         job.setAcceptedAt(null);
+        clearQuoteOtp(job);
         job.setStatus(JobStatus.OPEN);
         job.setUpdatedAt(now);
         job = jobCardRepository.saveAndFlush(job);
@@ -299,6 +302,11 @@ public class JobCardService {
         if (target == JobStatus.ON_THE_WAY && job.getFirstDepartedAt() == null) {
             job.setFirstDepartedAt(now);
         }
+        if (target == JobStatus.ON_SITE && current != JobStatus.ON_SITE) {
+            issueQuoteOtp(job);
+        } else if (target == JobStatus.WAITING_FOR_PARTS) {
+            clearQuoteOtp(job);
+        }
 
         boolean statusChanged = current != target;
         job.setStatus(target);
@@ -367,9 +375,14 @@ public class JobCardService {
 
         boolean hasExistingApproval = job.getEstimateApprovedAt() != null;
         boolean isRevision = hasExistingApproval || job.getStatus() == JobStatus.IN_REPAIR;
+        boolean resumingAlreadyApprovedScope =
+                hasExistingApproval && sameRecordedQuote && request.decision() == QuoteDecision.APPROVED;
 
         String quoteNote;
         if (request.decision() == QuoteDecision.APPROVED) {
+            if (!resumingAlreadyApprovedScope) {
+                verifyCustomerOtp(job, request.approvalOtp(), "approvalOtp", "quote approval");
+            }
             recalculateJobTotals(job);
             if (scaledEstimate.compareTo(job.getTotalCost()) < 0) {
                 throw new ConflictException(
@@ -383,9 +396,15 @@ public class JobCardService {
             if (job.getStatus() == JobStatus.ON_SITE) {
                 job.setStatus(JobStatus.IN_REPAIR);
             }
-            quoteNote = isRevision
-                    ? "Technician recorded customer approval of revised estimate (max INR " + scaledEstimate + ")."
-                    : "Technician recorded customer approval of repair estimate (max INR " + scaledEstimate + ").";
+            if (!resumingAlreadyApprovedScope || job.getQuoteOtpHash() == null) {
+                // Rotate/issue active completion OTP so used fee-approval OTP cannot be replayed.
+                issueQuoteOtp(job);
+            }
+            quoteNote = resumingAlreadyApprovedScope
+                    ? "Technician resumed work under previously approved estimate (max INR " + scaledEstimate + ")."
+                    : isRevision
+                            ? "Technician recorded customer approval of revised estimate (max INR " + scaledEstimate + ")."
+                            : "Technician recorded customer approval of repair estimate (max INR " + scaledEstimate + ").";
         } else if (hasExistingApproval) {
             // A declined revision—whether during IN_REPAIR or ON_SITE on a return visit—preserves the prior approved cap and charges.
             quoteNote = "Technician recorded customer decline of revised estimate (INR " + scaledEstimate
@@ -591,10 +610,12 @@ public class JobCardService {
         verifyVersion(job, request.version());
 
         boolean eligible = job.getStatus() == JobStatus.WAITING_FOR_PARTS
+                || job.getStatus() == JobStatus.IN_REPAIR
+                || job.getStatus() == JobStatus.UNRESOLVED
                 || (job.getStatus() == JobStatus.ACCEPTED && job.getFirstDepartedAt() != null);
         if (!eligible) {
             throw new ConflictException(
-                    "Revisit window can only be scheduled from WAITING_FOR_PARTS or an active return visit.");
+                    "Revisit window can only be scheduled while IN_REPAIR, WAITING_FOR_PARTS, UNRESOLVED, or on an active return visit.");
         }
 
         String cleanNote = trimToNull(request.note());
@@ -634,6 +655,9 @@ public class JobCardService {
         Instant now = Instant.now(clock);
         job.setVisitStart(window.visitStart());
         job.setVisitEnd(window.visitEnd());
+        job.setCompletedAt(null);
+        job.setClosingSummary(null);
+        clearQuoteOtp(job);
         job.setStatus(JobStatus.ACCEPTED);
         job.setUpdatedAt(now);
         job = jobCardRepository.saveAndFlush(job);
@@ -693,6 +717,10 @@ public class JobCardService {
             throw new ConflictException("Job card cannot be closed from status " + current + ".");
         }
 
+        if (targetStatus == JobStatus.COMPLETED) {
+            verifyCustomerOtp(job, request.completionOtp(), "completionOtp", "work completion");
+        }
+
         User technician = loadActor(caller.getId());
         Instant now = Instant.now(clock);
 
@@ -703,6 +731,7 @@ public class JobCardService {
             recalculateJobTotals(job);
         }
         job.setClosingSummary(cleanSummary);
+        clearQuoteOtp(job);
         job.setStatus(targetStatus);
         job.setCompletedAt(now);
         job.setUpdatedAt(now);
@@ -785,6 +814,7 @@ public class JobCardService {
 
         User admin = loadActor(caller.getId());
         Instant now = Instant.now(clock);
+        clearQuoteOtp(job);
         job.setStatus(JobStatus.CANCELLED);
         job.setUpdatedAt(now);
         job = jobCardRepository.saveAndFlush(job);
@@ -864,6 +894,7 @@ public class JobCardService {
 
         String newRawCode = TrackingCodeUtils.generateTrackingCode();
         job.setTrackingCodeHash(TrackingCodeUtils.sha256Hex(newRawCode));
+        job.setTrackingCodeEncrypted(trackingCodeCipher.encrypt(newRawCode));
         job.setUpdatedAt(now);
         job = jobCardRepository.saveAndFlush(job);
 
@@ -1016,5 +1047,32 @@ public class JobCardService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private void issueQuoteOtp(JobCard job) {
+        String rawOtp = TrackingCodeUtils.generateQuoteApprovalOtp();
+        job.setQuoteOtpHash(TrackingCodeUtils.sha256Hex(rawOtp));
+        job.setQuoteOtpEncrypted(trackingCodeCipher.encrypt(rawOtp));
+    }
+
+    private void clearQuoteOtp(JobCard job) {
+        job.setQuoteOtpHash(null);
+        job.setQuoteOtpEncrypted(null);
+    }
+
+    private void verifyCustomerOtp(JobCard job, String rawOtp, String fieldKey, String stageLabel) {
+        String cleanOtp = rawOtp == null ? "" : rawOtp.trim();
+        if (!cleanOtp.matches("\\d{6}")) {
+            throw new BadRequestException(
+                    "Enter the 6-digit " + stageLabel + " OTP shared by the customer.",
+                    Map.of(fieldKey, "Enter the 6-digit numeric " + stageLabel + " OTP shown on the customer's page.")
+            );
+        }
+        if (!TrackingCodeUtils.matches(cleanOtp, job.getQuoteOtpHash())) {
+            throw new BadRequestException(
+                    "Customer " + stageLabel + " OTP does not match. Ask the customer for the active 6-digit OTP.",
+                    Map.of(fieldKey, "Invalid customer " + stageLabel + " OTP.")
+            );
+        }
     }
 }

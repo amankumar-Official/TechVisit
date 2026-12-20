@@ -32,7 +32,7 @@ public record CreatePublicBookingRequest(
 
         @NotEmpty(message = "At least one reported issue is required.")
         @Size(max = 20, message = "At most 20 issues can be submitted in one request.")
-        List<@Valid CreateBookingIssueRequest> reportedIssues,
+        List<@NotNull(message = "A reported problem cannot be empty.") @Valid CreateBookingIssueRequest> reportedIssues,
 
         @NotBlank(message = "Area / neighborhood is required.")
         @Size(max = 100, message = "Area must be 100 characters or fewer.")

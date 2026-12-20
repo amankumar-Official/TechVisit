@@ -1,3 +1,4 @@
+import { RatingComponent } from '../../shared/components/reviews/rating.component';
 import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -18,13 +19,14 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { filter, interval } from 'rxjs';
-import { PublicTrackResponse } from '../../core/models';
+import { JobStatus, PublicTrackResponse } from '../../core/models';
 import { NotificationService, PublicBookingApiService } from '../../core/services';
 import {
   ConfirmDialogComponent,
   ConfirmDialogData,
   ConfirmDialogResult,
   StatusBadgeComponent,
+  TimelineCardComponent,
 } from '../../shared/components';
 import {
   DeviceLabelPipe,
@@ -38,6 +40,7 @@ import {
   selector: 'app-track-page',
   standalone: true,
   imports: [
+    RatingComponent,
     ReactiveFormsModule,
     MatCardModule,
     MatFormFieldModule,
@@ -46,6 +49,7 @@ import {
     MatIconModule,
     MatDividerModule,
     StatusBadgeComponent,
+    TimelineCardComponent,
     InrPipe,
     ShopDateTimePipe,
     ShopWindowPipe,
@@ -53,7 +57,7 @@ import {
     IssueCategoryLabelPipe,
   ],
   templateUrl: './track-page.component.html',
-  styleUrl: './track-page.component.scss',
+  styleUrls: ['./track-page.component.scss', './visit-progress.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TrackPageComponent implements OnInit {
@@ -68,6 +72,22 @@ export class TrackPageComponent implements OnInit {
   protected readonly loading = signal<boolean>(false);
   protected readonly cancelling = signal<boolean>(false);
   protected readonly trackResult = signal<PublicTrackResponse | null>(null);
+  protected readonly milestones = ['Requested', 'Confirmed', 'On the way', 'At home', 'Finished'];
+  protected readonly currentStage = computed(() => {
+    const stages: Record<JobStatus, number> = {
+      OPEN: 0,
+      ACCEPTED: 1,
+      ON_THE_WAY: 2,
+      ON_SITE: 3,
+      IN_REPAIR: 3,
+      WAITING_FOR_PARTS: 3,
+      COMPLETED: 4,
+      CANCELLED: -1,
+      UNRESOLVED: -1,
+    };
+    const job = this.trackResult();
+    return job ? stages[job.status] : -1;
+  });
   protected readonly lookupError = signal<string | null>(null);
 
   private activeCredentials: { jobNumber: string; trackingCode: string } | null = null;
@@ -82,7 +102,9 @@ export class TrackPageComponent implements OnInit {
     if (!res) {
       return false;
     }
-    return res.status === 'UNRESOLVED' || res.issues.some((issue) => issue.outcome === 'UNRESOLVED');
+    return (
+      res.status === 'UNRESOLVED' || res.issues.some((issue) => issue.outcome === 'UNRESOLVED')
+    );
   });
 
   protected readonly canAttemptCancel = computed(() => Boolean(this.trackResult()?.canCancel));
@@ -151,12 +173,30 @@ export class TrackPageComponent implements OnInit {
     if (!this.activeCredentials || this.loading()) {
       return;
     }
-    this.fetchTracking(this.activeCredentials.jobNumber, this.activeCredentials.trackingCode, false);
+    this.fetchTracking(
+      this.activeCredentials.jobNumber,
+      this.activeCredentials.trackingCode,
+      false,
+    );
+  }
+
+  async copyApprovalOtp(otp: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(otp);
+      this.notifications.success('Approval OTP copied.');
+    } catch {
+      this.notifications.info('Copy the 6-digit OTP manually.');
+    }
   }
 
   onRequestCancel(): void {
     const current = this.trackResult();
-    if (!current || !this.activeCredentials || this.cancelling() || this.dialog.openDialogs.length > 0) {
+    if (
+      !current ||
+      !this.activeCredentials ||
+      this.cancelling() ||
+      this.dialog.openDialogs.length > 0
+    ) {
       return;
     }
     const dialogData: ConfirmDialogData = {
@@ -172,9 +212,12 @@ export class TrackPageComponent implements OnInit {
     };
 
     this.dialog
-      .open<ConfirmDialogComponent, ConfirmDialogData, ConfirmDialogResult>(ConfirmDialogComponent, {
-        data: dialogData,
-      })
+      .open<ConfirmDialogComponent, ConfirmDialogData, ConfirmDialogResult>(
+        ConfirmDialogComponent,
+        {
+          data: dialogData,
+        },
+      )
       .afterClosed()
       .subscribe((result) => {
         if (!result?.confirmed || !result.reason || !this.activeCredentials || this.cancelling()) {

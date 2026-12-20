@@ -1,0 +1,231 @@
+.devices {
+  padding-block: 48px 62px;
+}
+.devices:focus {
+  outline: none;
+}
+.devices p {
+  margin: 8px 0 24px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+.device {
+  cursor: pointer;
+  border: 1px solid #dfe7f3;
+  background: linear-gradient(170deg, #f1f6ff, #fff);
+  border-radius: 20px;
+  color: inherit;
+  padding: 16px 20px 18px;
+  font: inherit;
+  text-align: left;
+  transition:
+    transform 0.23s,
+    box-shadow 0.23s;
+}
+.device:nth-child(2) {
+  background: linear-gradient(170deg, #edf9f8, white);
+}
+.device:nth-child(3) {
+  background: linear-gradient(170deg, #fff3ed, white);
+}
+.device:nth-child(4) {
+  background: linear-gradient(170deg, #f3f0fe, white);
+}
+.device img {
+  display: block;
+  width: 100%;
+  height: clamp(100px, 10cqw, 144px);
+  margin: auto auto 13px;
+  object-fit: contain;
+  transition: transform 0.23s;
+}
+.device span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  font-size: clamp(1rem, 1.45cqw, 1.22rem);
+  letter-spacing: -0.025em;
+}
+.device mat-icon {
+  color: var(--accent);
+  flex: none;
+}
+.device:hover,
+.device:focus-visible {
+  border-color: #9ab4f9;
+  box-shadow: 0 10px 24px #24498813;
+  transform: translateY(-3px);
+}
+.device:hover img {
+  transform: scale(1.04);
+}
+.process {
+  background: #f6f8fd;
+  padding-block: 60px;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6%;
+  margin-top: 36px;
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--accent);
+  font-size: 0.83rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.step mat-icon {
+  background: #e5edff;
+  border-radius: 14px;
+  padding: 11px;
+  box-sizing: content-box;
+}
+h3 {
+  font-size: 1.35rem;
+  letter-spacing: -0.03em;
+  margin: 16px 0 8px;
+}
+.faq {
+  padding-block: 80px;
+  display: grid;
+  grid-template-columns: 36% 1fr;
+  gap: 5%;
+}
+.faq a {
+  margin-top: 20px;
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+}
+details {
+  border-bottom: 1px solid #dfe6f2;
+}
+summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-block: 20px;
+  gap: 16px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 1.14rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary mat-icon {
+  flex: none;
+  color: var(--accent);
+  transition: transform 0.2s;
+}
+details[open] mat-icon {
+  transform: rotate(45deg);
+}
+details p {
+  margin: 0 32px 24px 0;
+}
+.tv-footer {
+  border-top: 1px solid #dfe6f2;
+}
+.footer,
+.footer span {
+  display: flex;
+  align-items: center;
+}
+.footer {
+  flex-wrap: wrap;
+  padding-block: 26px;
+  font-size: 0.95rem;
+  gap: 24px;
+}
+.footer span {
+  font-size: 1.32rem;
+  letter-spacing: -0.045em;
+  font-weight: 700;
+  gap: 6px;
+  margin-right: auto;
+}
+.footer a:hover,
+summary:hover,
+.faq a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+@container (max-width: 930px) {
+  .grid {
+    gap: 12px;
+  }
+  .device {
+    padding: 12px;
+  }
+  .steps {
+    gap: 24px;
+  }
+}
+@container (max-width: 768px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .devices,
+  .process,
+  .faq {
+    padding-block: 36px;
+  }
+  .devices p {
+    margin-bottom: 18px;
+    font-size: 1rem;
+  }
+  .steps {
+    margin-top: 24px;
+    gap: 28px;
+    grid-template-columns: 1fr;
+  }
+  .faq {
+    gap: 10px;
+    grid-template-columns: 1fr;
+  }
+  .faq br {
+    display: none;
+  }
+  .faq a {
+    margin-top: 12px;
+  }
+  .footer {
+    gap: 16px;
+  }
+  .footer span {
+    width: 100%;
+  }
+}
+@container (max-width: 480px) {
+  .device img {
+    height: 86px;
+    margin-bottom: 6px;
+  }
+  .device span {
+    font-size: 0.91rem;
+  }
+  .device mat-icon {
+    font-size: 17px;
+    width: 17px;
+    height: 17px;
+  }
+}
+@container (max-width: 365px) {
+  .device {
+    padding: 9px;
+  }
+}

@@ -1,4 +1,4 @@
-import { HttpClient, HttpHeaders, HttpParams, HttpResponse } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
@@ -134,12 +134,5 @@ export class JobCardApiService {
       this.config.apiUrl(`/job-cards/${id}/tracking-code`),
       {},
     );
-  }
-
-  downloadInvoice(id: number): Observable<HttpResponse<Blob>> {
-    return this.http.get(this.config.apiUrl(`/job-cards/${id}/invoice`), {
-      responseType: 'blob',
-      observe: 'response',
-    });
   }
 }

@@ -72,7 +72,9 @@ export class AppConfigService {
     if (
       relativePath === '/auth/login' ||
       relativePath === '/auth/register' ||
+      relativePath === '/auth/register/email-otp' ||
       relativePath === '/public/slots' ||
+      relativePath === '/public/reviews' ||
       relativePath === '/public/track' ||
       relativePath.startsWith('/public/track/')
     ) {

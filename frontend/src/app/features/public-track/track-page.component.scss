@@ -1,21 +1,35 @@
 .tv-track-header {
+  text-align: center;
+  padding: 32px 8px 14px;
   margin-bottom: 18px;
+}
+
+.tv-track-header mat-icon {
+  box-sizing: content-box;
+  padding: 14px;
+  border-radius: 18px;
+  background: #e6efff;
+  color: var(--accent);
+  margin-bottom: 14px;
 }
 
 .tv-track-header h1 {
   margin: 0 0 6px;
-  font-size: 1.75rem;
-  color: #0f2942;
+  font-size: 2.15rem;
+  color: var(--ink);
 }
 
 .tv-track-header p {
-  margin: 0;
+  margin: 10px auto;
   color: #475569;
-  max-width: 720px;
+  max-width: 500px;
+  line-height: 1.55;
 }
 
 .tv-lookup-card {
-  margin-bottom: 20px;
+  max-width: 900px;
+  margin: 0 auto 28px;
+  padding: 16px 16px 0;
 }
 
 .tv-lookup-form {
@@ -23,6 +37,11 @@
   grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.3fr) auto;
   gap: 12px;
   align-items: start;
+}
+
+.tv-track-results > mat-card {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .tv-lookup-btn {
@@ -99,7 +118,7 @@
 
 .tv-summary-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 14px;
 }
 
@@ -108,6 +127,8 @@
   border-radius: 8px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .tv-item-label {
@@ -152,8 +173,12 @@
 
 .tv-two-col-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: 18px;
+}
+
+.tv-two-col-cards > * {
+  min-width: 0;
 }
 
 .tv-issues-list {
@@ -168,12 +193,15 @@
   border-radius: 8px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .tv-issue-card__top {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 6px;
 }
@@ -205,6 +233,7 @@
 .tv-quote-box {
   display: flex;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
@@ -219,6 +248,8 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
 }
 
 .tv-cost-rows dt {
@@ -238,38 +269,6 @@
   border-top: 1px dashed #cbd5e1;
 }
 
-.tv-timeline-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 12px;
-}
-
-.tv-timeline-item {
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
-}
-
-.tv-timeline-item__top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.tv-timeline-time {
-  font-size: 0.82rem;
-  color: #64748b;
-}
-
-.tv-timeline-note {
-  margin: 6px 0 0;
-  color: #334155;
-}
-
 @media (max-width: 768px) {
   .tv-lookup-form {
     grid-template-columns: 1fr;
@@ -277,5 +276,13 @@
 
   .tv-lookup-btn {
     height: 46px;
+  }
+
+  .tv-lookup-card {
+    padding: 8px;
+  }
+
+  .tv-track-header {
+    padding-top: 16px;
   }
 }

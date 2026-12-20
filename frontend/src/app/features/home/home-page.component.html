@@ -1,0 +1,164 @@
+<div class="home">
+  <section class="hero">
+    <div class="wrap intro">
+      <div class="copy">
+        @if (authService.session(); as user) {
+          <p class="greeting">Welcome back, {{ user.fullName }}</p>
+          @switch (user.role) {
+            @case ('CUSTOMER') {
+              <h1>What can we<br /><em>fix today?</em></h1>
+              <p class="lede">
+                Request a home visit or check the progress of a repair you’ve already booked.
+              </p>
+              <div class="actions">
+                <a class="primary" data-testid="home-book-btn" routerLink="/book"
+                  >Book a repair <mat-icon>arrow_forward</mat-icon></a
+                >
+                <a class="secondary" data-testid="home-my-requests-btn" routerLink="/my-requests"
+                  >My requests</a
+                >
+              </div>
+            }
+            @case ('TECHNICIAN') {
+              <h1>Your repair<br /><em>workbench.</em></h1>
+              <p class="lede">
+                Find open requests, accept a home visit or update a repair that’s in progress.
+              </p>
+              <div class="actions">
+                <a class="primary" data-testid="home-workbench-btn" routerLink="/workbench"
+                  >Open workbench <mat-icon>arrow_forward</mat-icon></a
+                >
+              </div>
+            }
+            @case ('ADMIN') {
+              <h1>Service<br /><em>overview.</em></h1>
+              <p class="lede">Review repair requests, check home visits and manage spare parts.</p>
+              <div class="actions">
+                <a class="primary" data-testid="home-dashboard-btn" routerLink="/dashboard"
+                  >Dashboard <mat-icon>arrow_forward</mat-icon></a
+                >
+                <a class="secondary" data-testid="home-inventory-btn" routerLink="/inventory"
+                  >Inventory</a
+                >
+              </div>
+            }
+          }
+        } @else {
+          <h1>Device repairs <br /><em>at your doorstep.</em></h1>
+          <p class="lede">
+            Tell us what’s wrong with your phone, laptop or tablet. A technician visits your home
+            and gives you a quote before starting work.
+          </p>
+          <div class="actions">
+            <button
+              type="button"
+              class="primary"
+              data-testid="home-start-btn"
+              (click)="
+                serviceList.scrollIntoView({ block: 'start' });
+                serviceList.focus({ preventScroll: true })
+              "
+            >
+              Book a repair <mat-icon aria-hidden="true">arrow_forward</mat-icon>
+            </button>
+            <a class="secondary" data-testid="home-track-btn" routerLink="/track"
+              ><mat-icon aria-hidden="true">location_searching</mat-icon>Track repair</a
+            >
+          </div>
+        }
+      </div>
+      <div class="photo">
+        <img
+          class="tv-hero-img"
+          src="/images/hero-repair.jpg"
+          alt="Technician repairing a laptop on a table at home"
+          fetchpriority="high"
+          width="1344"
+          height="756"
+        />
+        <div class="photo-label">
+          <span><mat-icon aria-hidden="true">event_available</mat-icon></span>
+          <div>
+            <strong>2-hour visit windows</strong><small>Choose a time that suits you</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section
+    #serviceList
+    id="devices"
+    tabindex="-1"
+    class="wrap devices"
+    [hidden]="authService.isAdmin() || authService.isTechnician()"
+    aria-labelledby="device-prompt"
+  >
+    <h2 id="device-prompt">What needs fixing?</h2>
+    <p>Choose your device to get started.</p>
+    <div class="grid">
+      @for (device of devices; track device.type) {
+        <button
+          type="button"
+          class="device"
+          [attr.data-device]="device.type"
+          aria-haspopup="dialog"
+          (click)="picker.open(device)"
+        >
+          <img [src]="device.image" alt="" width="220" height="148" />
+          <span>{{ device.label }} <mat-icon aria-hidden="true">arrow_forward</mat-icon></span>
+        </button>
+      }
+    </div>
+    <app-repair-picker #picker />
+  </section>
+
+  <section id="process" class="process">
+    <div class="wrap">
+      <h2>How it works</h2>
+      <div class="steps">
+        @for (step of steps; track step.icon; let i = $index) {
+          <article>
+            <div class="step">
+              <mat-icon aria-hidden="true">{{ step.icon }}</mat-icon><span>Step {{ i + 1 }}</span>
+            </div>
+            <h3>{{ step.title }}</h3>
+            <p>{{ step.text }}</p>
+          </article>
+        }
+      </div>
+    </div>
+  </section>
+  @if (!authService.isAuthenticated() || authService.isCustomer()) {
+    <app-review-feed />
+  }
+  <section id="faq" class="wrap faq">
+    <div>
+      <h2>
+        Frequently asked<br />
+        questions
+      </h2>
+      <a routerLink="/track"
+        >Track a repair <mat-icon aria-hidden="true">arrow_forward</mat-icon></a
+      >
+    </div>
+    <div>
+      @for (item of questions; track item.title) {
+        <details>
+          <summary>{{ item.title }}<mat-icon aria-hidden="true">add</mat-icon></summary>
+          <p>{{ item.text }}</p>
+        </details>
+      }
+    </div>
+  </section>
+  <footer class="tv-footer">
+    <div class="wrap footer">
+      <span><img src="/images/mark.svg" alt="" width="28" height="32" />TechVisit</span>
+      <a routerLink="/track">Track repair</a>
+      @if (!authService.isAuthenticated()) {
+        <a routerLink="/login" data-testid="home-login-btn">Staff sign in</a>
+      }
+      <a routerLink="/" fragment="faq">FAQs</a>
+    </div>
+  </footer>
+</div>

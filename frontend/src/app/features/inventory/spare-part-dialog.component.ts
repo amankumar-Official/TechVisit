@@ -59,10 +59,11 @@ export interface SparePartDialogResult {
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>SKU</mat-label>
-            <input matInput formControlName="sku" maxlength="64" />
+            <mat-label>Part Code (SKU)</mat-label>
+            <input matInput formControlName="sku" maxlength="64" placeholder="e.g. BAT-01" />
+            <mat-hint>Short unique code used to identify this spare part</mat-hint>
             @if (form.controls.sku.hasError('required')) {
-              <mat-error>SKU is required.</mat-error>
+              <mat-error>Part code (SKU) is required.</mat-error>
             }
           </mat-form-field>
 
@@ -76,10 +77,11 @@ export interface SparePartDialogResult {
             </mat-form-field>
 
             <mat-form-field appearance="outline">
-              <mat-label>Low Stock Threshold</mat-label>
+              <mat-label>Low Stock Alert Level</mat-label>
               <input matInput type="number" min="0" formControlName="lowStockThreshold" />
+              <mat-hint>Alert when stock reaches this count</mat-hint>
               @if (form.controls.lowStockThreshold.hasError('required') || form.controls.lowStockThreshold.hasError('min')) {
-                <mat-error>Threshold must be 0 or higher.</mat-error>
+                <mat-error>Alert level must be 0 or higher.</mat-error>
               }
             </mat-form-field>
           </div>
@@ -129,7 +131,8 @@ export interface SparePartDialogResult {
   `,
   styles: `
     .tv-part-dialog-body {
-      min-width: min(440px, 82vw);
+      min-width: min(440px, calc(100vw - 64px));
+      width: 100%;
     }
 
     .tv-dialog-form {
@@ -143,6 +146,12 @@ export interface SparePartDialogResult {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
+    }
+
+    @media (max-width: 520px) {
+      .tv-two-col {
+        grid-template-columns: 1fr;
+      }
     }
 
     .tv-conflict-alert {

@@ -71,10 +71,30 @@ describe('HTTP Interceptors (Auth, Loading, Error)', () => {
     expect(publicReq.request.headers.has('Authorization')).toBe(false);
     publicReq.flush({});
 
+    http.get('/api/public/reviews').subscribe();
+    const publicReviewsReq = httpMock.expectOne('/api/public/reviews');
+    expect(publicReviewsReq.request.headers.has('Authorization')).toBe(false);
+    publicReviewsReq.flush([]);
+
+    http.get('/api/reviews').subscribe();
+    const authReviewsReq = httpMock.expectOne('/api/reviews');
+    expect(authReviewsReq.request.headers.get('Authorization')).toBe('Bearer secret-jwt-123');
+    authReviewsReq.flush([]);
+
+    http.post('/api/reviews/7/vote', { helpful: true }).subscribe();
+    const voteReq = httpMock.expectOne('/api/reviews/7/vote');
+    expect(voteReq.request.headers.get('Authorization')).toBe('Bearer secret-jwt-123');
+    voteReq.flush({});
+
     http.get('/api/customer/bookings').subscribe();
     const customerReq = httpMock.expectOne('/api/customer/bookings');
     expect(customerReq.request.headers.get('Authorization')).toBe('Bearer secret-jwt-123');
     customerReq.flush([]);
+
+    http.post('/api/auth/register/email-otp', {}).subscribe();
+    const otpReq = httpMock.expectOne('/api/auth/register/email-otp');
+    expect(otpReq.request.headers.has('Authorization')).toBe(false);
+    otpReq.flush({});
 
     http.post('/api/auth/register', {}).subscribe();
     const registerReq = httpMock.expectOne('/api/auth/register');

@@ -2,11 +2,14 @@
   <header class="tv-workbench-header">
     <div>
       <h1>Technician Workbench</h1>
-      <p>Browse open neighborhood requests or manage your accepted visits.</p>
+      <p>
+        Check the location and visit time before accepting a request. Find accepted jobs in My
+        Visits.
+      </p>
     </div>
     <button mat-stroked-button type="button" (click)="refreshAll()">
       <mat-icon aria-hidden="true">refresh</mat-icon>
-      <span>Refresh Lists</span>
+      <span>Refresh</span>
     </button>
   </header>
 
@@ -29,7 +32,11 @@
       </ng-template>
 
       <div class="tv-tab-body">
-        <form [formGroup]="availableFilterForm" (ngSubmit)="applyAvailableFilters()" class="tv-filter-bar">
+        <form
+          [formGroup]="availableFilterForm"
+          (ngSubmit)="applyAvailableFilters()"
+          class="tv-filter-bar"
+        >
           <mat-form-field appearance="outline">
             <mat-label>Area Filter</mat-label>
             <input matInput formControlName="area" placeholder="e.g. Indiranagar" />
@@ -62,7 +69,10 @@
             @for (job of availableJobs(); track job.id) {
               <mat-card appearance="outlined" class="tv-job-card">
                 <mat-card-header>
-                  <mat-card-title>{{ job.jobNumber }} · {{ job.deviceBrandModel }}</mat-card-title>
+                  <mat-card-title
+                    ><span class="tv-job-reference">{{ job.jobNumber }}</span
+                    >{{ job.deviceBrandModel }}</mat-card-title
+                  >
                   <mat-card-subtitle>
                     {{ job.deviceType | deviceLabel }} · {{ job.area }}, {{ job.city }}
                   </mat-card-subtitle>
@@ -80,6 +90,12 @@
                       <li>
                         <strong>{{ issue.category | issueCategoryLabel }}:</strong>
                         <span>{{ issue.symptom }}</span>
+                        @if (issue.photoIds?.length) {
+                          <app-photo-gallery
+                            [jobNumber]="job.jobNumber"
+                            [ids]="issue.photoIds ?? []"
+                          />
+                        }
                       </li>
                     }
                   </ul>
@@ -118,7 +134,11 @@
       </ng-template>
 
       <div class="tv-tab-body">
-        <form [formGroup]="myVisitsFilterForm" (ngSubmit)="applyMyVisitsFilters()" class="tv-filter-bar">
+        <form
+          [formGroup]="myVisitsFilterForm"
+          (ngSubmit)="applyMyVisitsFilters()"
+          class="tv-filter-bar"
+        >
           <mat-form-field appearance="outline">
             <mat-label>Status</mat-label>
             <mat-select formControlName="status" aria-label="Filter my visits by status">
@@ -154,7 +174,10 @@
                 [class.tv-job-card--highlighted]="recentlyAcceptedId() === visit.id"
               >
                 <mat-card-header class="tv-visit-header">
-                  <mat-card-title>{{ visit.jobNumber }} · {{ visit.deviceBrandModel }}</mat-card-title>
+                  <mat-card-title
+                    ><span class="tv-job-reference">{{ visit.jobNumber }}</span
+                    >{{ visit.deviceBrandModel }}</mat-card-title
+                  >
                   <mat-card-subtitle>
                     {{ visit.deviceType | deviceLabel }} · {{ visit.area }}, {{ visit.city }}
                   </mat-card-subtitle>
@@ -177,8 +200,9 @@
                   <p class="tv-meta-row">
                     <mat-icon aria-hidden="true">list_alt</mat-icon>
                     <span>
-                      {{ visit.issueCount }} reported {{ visit.issueCount === 1 ? 'issue' : 'issues' }} ·
-                      Total {{ visit.totalCost | inr }}
+                      {{ visit.issueCount }} reported
+                      {{ visit.issueCount === 1 ? 'issue' : 'issues' }} · Total
+                      {{ visit.totalCost | inr }}
                     </span>
                   </p>
                 </mat-card-content>

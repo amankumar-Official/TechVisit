@@ -49,6 +49,10 @@ public class TechVisitProperties {
     @NotNull
     private Bootstrap bootstrap = new Bootstrap();
 
+    @Valid
+    @NotNull
+    private Mail mail = new Mail();
+
     @Getter
     @Setter
     public static class Shop {
@@ -121,5 +125,12 @@ public class TechVisitProperties {
             private String email;
             private String password;
         }
+    }
+
+    @Getter
+    @Setter
+    public static class Mail {
+
+        private String from = "";
     }
 }

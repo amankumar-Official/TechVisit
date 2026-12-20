@@ -42,6 +42,7 @@ export function formatShopWindow(
   startIso: string | null | undefined,
   endIso: string | null | undefined,
   timeZone = 'Asia/Kolkata',
+  timeOnly = false,
 ): string {
   if (!startIso || !endIso) {
     return '—';
@@ -64,7 +65,8 @@ export function formatShopWindow(
     minute: '2-digit',
     hour12: true,
   });
-  return `${datePart} · ${timeFmt.format(start)} – ${timeFmt.format(end)} IST`;
+  const range = `${timeFmt.format(start)} – ${timeFmt.format(end)}`;
+  return timeOnly ? range : `${datePart} · ${range} IST`;
 }
 
 export function shopDateIsoString(date: Date, timeZone = 'Asia/Kolkata'): string {
@@ -147,4 +149,27 @@ export function indianPhoneValidator(): ValidatorFn {
     const compact = raw.trim().replace(strip, '');
     return pattern.test(compact) ? null : { invalidIndianPhone: true };
   };
+}
+
+export function tenDigitIndianPhoneValidator(): ValidatorFn {
+  const pattern = /^[6-9]\d{9}$/;
+  return (control: AbstractControl): ValidationErrors | null => {
+    const raw = control.value;
+    if (typeof raw !== 'string' || !raw.trim()) {
+      return null;
+    }
+    return pattern.test(raw.trim()) ? null : { invalidTenDigitPhone: true };
+  };
+}
+
+const RATING_LABELS: Readonly<Record<number, string>> = {
+  1: 'Needs Work',
+  2: 'Fair',
+  3: 'Good',
+  4: 'Delightful',
+  5: 'Excellent',
+};
+
+export function ratingLabel(rating: number): string {
+  return RATING_LABELS[rating] ?? 'Rated';
 }

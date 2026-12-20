@@ -5,6 +5,8 @@ import com.techvisit.dto.job.JobDetailResponse;
 import com.techvisit.dto.job.JobSummaryDto;
 import com.techvisit.dto.job.TechnicianRefDto;
 import com.techvisit.dto.publicapi.PublicTrackResponse;
+import com.techvisit.dto.review.ReviewDtos.Own;
+import com.techvisit.dto.review.ReviewDtos.Score;
 import com.techvisit.entity.JobCard;
 import com.techvisit.entity.JobCardPart;
 import com.techvisit.entity.JobStatusHistory;
@@ -44,7 +46,7 @@ public class JobMapper {
 
     public AvailableJobCardDto toAvailableDto(JobCard job) {
         List<AvailableJobCardDto.AvailableQueueIssueDto> issues = job.getReportedIssues().stream()
-                .map(issue -> new AvailableJobCardDto.AvailableQueueIssueDto(issue.category(), issue.symptom()))
+                .map(issue -> new AvailableJobCardDto.AvailableQueueIssueDto(issue.category(), issue.symptom(), issue.photoIds()))
                 .toList();
         return new AvailableJobCardDto(
                 job.getId(),
@@ -104,7 +106,8 @@ public class JobMapper {
                         issue.symptom(),
                         includePrivate ? issue.privateDetails() : null,
                         issue.outcome(),
-                        issue.resolution()
+                        issue.resolution(),
+                        issue.photoIds()
                 ))
                 .toList();
 
@@ -182,15 +185,28 @@ public class JobMapper {
     public PublicTrackResponse toPublicTrackDto(
             JobCard job,
             List<JobCardPart> parts,
-            List<JobStatusHistory> publicHistory
+            List<JobStatusHistory> publicHistory,
+            Score score, boolean owner, Own review, String ownerTrackingCode, String quoteApprovalOtp
     ) {
         PricingCalculator.Breakdown billing = PricingCalculator.calculateForJob(job, parts);
+        List<JobCardPart> authorizedParts = job.getEstimateApprovedAt() != null ? parts : List.of();
+        List<PublicTrackResponse.PublicPartLineDto> partLines = authorizedParts.stream()
+                .map(part -> new PublicTrackResponse.PublicPartLineDto(
+                        part.getPartNameAtUse(),
+                        part.getSkuAtUse(),
+                        part.getQuantityUsed(),
+                        part.getUnitPriceAtUse(),
+                        part.getUnitPriceAtUse()
+                                .multiply(BigDecimal.valueOf(part.getQuantityUsed()))
+                                .setScale(2, RoundingMode.HALF_UP)
+                ))
+                .toList();
 
         PublicTrackResponse.PublicTechnicianDto techDto = job.getTechnician() == null
                 ? null
                 : new PublicTrackResponse.PublicTechnicianDto(
                         job.getTechnician().getFullName(),
-                        formatStaffReference(job.getTechnician())
+                        formatStaffReference(job.getTechnician()), score
                 );
 
         List<PublicTrackResponse.PublicIssueDto> issues = job.getReportedIssues().stream()
@@ -199,7 +215,8 @@ public class JobMapper {
                         issue.category(),
                         issue.symptom(),
                         issue.outcome(),
-                        issue.resolution()
+                        issue.resolution(),
+                        owner ? issue.photoIds() : List.of()
                 ))
                 .toList();
 
@@ -230,14 +247,20 @@ public class JobMapper {
                 job.getEstimateApprovedAt(),
                 job.getEstimateDecision(),
                 job.getClosingSummary(),
+                partLines,
                 billing.partsSubtotal(),
                 billing.laborCharge(),
+                billing.subtotal(),
+                job.getTaxPercent(),
                 billing.taxAmount(),
                 billing.totalCost(),
                 billing.advancePaid(),
                 billing.balanceDue(),
                 timeline,
-                job.getUpdatedAt()
+                job.getUpdatedAt(),
+                owner ? review : null,
+                owner ? ownerTrackingCode : null,
+                quoteApprovalOtp
         );
     }
 }

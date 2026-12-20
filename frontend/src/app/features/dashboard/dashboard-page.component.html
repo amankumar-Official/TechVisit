@@ -1,8 +1,7 @@
 <section class="tv-page-container tv-dashboard-page">
   <header class="tv-dash-header">
     <div>
-      <h1>Service Center Dashboard</h1>
-      <p>Monitor open requests, active technician visits, stock alerts, and revenue.</p>
+      <h1>Service overview</h1>
     </div>
     <div class="tv-dash-actions">
       <button mat-stroked-button type="button" (click)="refreshAll()">
@@ -15,7 +14,7 @@
       </a>
       <a mat-flat-button color="primary" routerLink="/job-cards/new">
         <mat-icon aria-hidden="true">add_call</mat-icon>
-        <span>New Phone Booking</span>
+        <span>Book for Customer</span>
       </a>
     </div>
   </header>
@@ -23,31 +22,41 @@
   @if (summary(); as kpi) {
     <div class="tv-kpi-grid" aria-label="Service center metrics">
       <mat-card appearance="outlined" class="tv-kpi-card">
-        <span class="tv-kpi-label">Open Requests</span>
+        <span class="tv-kpi-label"><mat-icon aria-hidden="true">inbox</mat-icon>Open Requests</span>
         <strong class="tv-kpi-val">{{ kpi.pendingJobs }}</strong>
       </mat-card>
       <mat-card appearance="outlined" class="tv-kpi-card">
-        <span class="tv-kpi-label">Overdue Unclaimed</span>
-        <strong class="tv-kpi-val">{{ kpi.expiredOpenJobs }}</strong>
-      </mat-card>
-      <mat-card appearance="outlined" class="tv-kpi-card">
-        <span class="tv-kpi-label">Active Visits</span>
+        <span class="tv-kpi-label"
+          ><mat-icon aria-hidden="true">directions_walk</mat-icon>Active Visits</span
+        >
         <strong class="tv-kpi-val">{{ kpi.inProgressJobs }}</strong>
       </mat-card>
       <mat-card appearance="outlined" class="tv-kpi-card">
-        <span class="tv-kpi-label">Completed Today</span>
+        <span class="tv-kpi-label"
+          ><mat-icon aria-hidden="true">task_alt</mat-icon>Completed Today</span
+        >
         <strong class="tv-kpi-val">{{ kpi.repairedToday }}</strong>
       </mat-card>
       <mat-card appearance="outlined" class="tv-kpi-card">
-        <span class="tv-kpi-label">Unresolved Cases</span>
+        <span class="tv-kpi-label"
+          ><mat-icon aria-hidden="true">pending_actions</mat-icon>Unresolved Cases</span
+        >
         <strong class="tv-kpi-val">{{ kpi.unresolvedJobs }}</strong>
       </mat-card>
-      <mat-card appearance="outlined" class="tv-kpi-card" [class.tv-kpi-card--alert]="kpi.lowStockPartsCount > 0">
-        <span class="tv-kpi-label">Low Stock Parts</span>
+      <mat-card
+        appearance="outlined"
+        class="tv-kpi-card"
+        [class.tv-kpi-card--alert]="kpi.lowStockPartsCount > 0"
+      >
+        <span class="tv-kpi-label"
+          ><mat-icon aria-hidden="true">inventory_2</mat-icon>Low Stock Parts</span
+        >
         <strong class="tv-kpi-val">{{ kpi.lowStockPartsCount }}</strong>
       </mat-card>
       <mat-card appearance="outlined" class="tv-kpi-card">
-        <span class="tv-kpi-label">Closed Invoice Value</span>
+        <span class="tv-kpi-label"
+          ><mat-icon aria-hidden="true">receipt_long</mat-icon>Closed Invoice Value</span
+        >
         <strong class="tv-kpi-val">{{ kpi.totalRevenue | inr }}</strong>
       </mat-card>
     </div>
@@ -56,7 +65,12 @@
   <mat-card appearance="outlined">
     <mat-card-header class="tv-card-header-row">
       <mat-card-title>Technician Accounts</mat-card-title>
-      <button mat-stroked-button color="primary" type="button" (click)="openCreateTechnicianDialog()">
+      <button
+        mat-stroked-button
+        color="primary"
+        type="button"
+        (click)="openCreateTechnicianDialog()"
+      >
         <mat-icon aria-hidden="true">person_add</mat-icon>
         <span>Add Technician</span>
       </button>
@@ -65,8 +79,15 @@
       @for (tech of technicians(); track tech.id) {
         <div class="tv-tech-card">
           <div>
-            <strong>{{ tech.fullName }}</strong>
+            <a
+              class="tv-tech-link"
+              data-testid="tech-profile-name-link"
+              [routerLink]="['/technicians', tech.id]"
+            >
+              <strong>{{ tech.fullName }}</strong>
+            </a>
             <div class="tv-subcell">{{ tech.specialty || 'General Electronics' }}</div>
+            <app-rating [score]="tech.rating" />
           </div>
           <div class="tv-tech-controls">
             <span class="tv-tech-pill" [class.tv-tech-pill--inactive]="!tech.active">
@@ -88,7 +109,7 @@
 
   <mat-card appearance="outlined">
     <mat-card-header>
-      <mat-card-title>All Job Cards</mat-card-title>
+      <mat-card-title>All Repair Requests</mat-card-title>
     </mat-card-header>
     <mat-card-content class="tv-table-section">
       <form [formGroup]="filterForm" (ngSubmit)="applyFilters()" class="tv-filter-bar">
@@ -120,7 +141,9 @@
           <table mat-table [dataSource]="jobs()" class="tv-jobs-table">
             <ng-container matColumnDef="jobNumber">
               <th mat-header-cell *matHeaderCellDef>Job #</th>
-              <td mat-cell *matCellDef="let row" class="tv-job-num-cell"><strong>{{ row.jobNumber }}</strong></td>
+              <td mat-cell *matCellDef="let row" class="tv-job-num-cell">
+                <strong>{{ row.jobNumber }}</strong>
+              </td>
             </ng-container>
 
             <ng-container matColumnDef="device">
@@ -128,7 +151,8 @@
               <td mat-cell *matCellDef="let row">
                 {{ row.deviceBrandModel }}
                 <div class="tv-subcell">
-                  {{ row.deviceType | deviceLabel }} ({{ row.issueCount }} {{ row.issueCount === 1 ? 'issue' : 'issues' }})
+                  {{ row.deviceType | deviceLabel }} ({{ row.issueCount }}
+                  {{ row.issueCount === 1 ? 'issue' : 'issues' }})
                 </div>
               </td>
             </ng-container>
@@ -148,12 +172,22 @@
 
             <ng-container matColumnDef="window">
               <th mat-header-cell *matHeaderCellDef>Visit Window</th>
-              <td mat-cell *matCellDef="let row">{{ row.visitStart | shopWindow: row.visitEnd }}</td>
+              <td mat-cell *matCellDef="let row">
+                {{ row.visitStart | shopWindow: row.visitEnd }}
+              </td>
             </ng-container>
 
             <ng-container matColumnDef="technician">
               <th mat-header-cell *matHeaderCellDef>Technician</th>
-              <td mat-cell *matCellDef="let row">{{ row.technician?.displayName || 'Open Queue' }}</td>
+              <td mat-cell *matCellDef="let row">
+                @if (row.technician; as assignedTech) {
+                  <a class="tv-tech-link" [routerLink]="['/technicians', assignedTech.id]">
+                    {{ assignedTech.displayName }}
+                  </a>
+                } @else {
+                  Open Queue
+                }
+              </td>
             </ng-container>
 
             <ng-container matColumnDef="status">

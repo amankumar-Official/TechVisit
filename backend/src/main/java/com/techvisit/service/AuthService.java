@@ -39,6 +39,7 @@ public class AuthService {
     private final CustomerRepository customerRepository;
     private final JobCardRepository jobCardRepository;
     private final PasswordEncoder passwordEncoder;
+    private final EmailOtpService emailOtpService;
     private final Clock clock;
 
     public LoginResponse login(LoginRequest request) {
@@ -86,6 +87,12 @@ public class AuthService {
             verifyWalkInOwnershipForRegistration(existingCustomer, request);
         }
 
+        EmailOtpService.VerifiedOtpReceipt verifiedOtp = emailOtpService.verifyRegistrationOtp(
+                normalizedEmail,
+                request.emailOtp(),
+                request.otpToken()
+        );
+
         Instant now = Instant.now(clock);
         User user = new User();
         user.setFullName(request.fullName().trim());
@@ -107,6 +114,7 @@ public class AuthService {
         }
         customer.setUser(user);
         customerRepository.saveAndFlush(customer);
+        verifiedOtp.markConsumed();
 
         return new RegisterCustomerResponse(
                 user.getEmail(),
@@ -118,17 +126,24 @@ public class AuthService {
     private void verifyWalkInOwnershipForRegistration(Customer existingCustomer, RegisterCustomerRequest request) {
         String jobNumber = trimToNull(request.verificationJobNumber());
         String trackingCode = trimToNull(request.verificationTrackingCode());
-        if (jobNumber == null || trackingCode == null) {
+        if (trackingCode == null) {
             throw new ConflictException(
-                    "A walk-in repair record already uses this mobile number. Enter an existing Job Number and Tracking Code to verify ownership, or ask our service desk to confirm linking.");
+                    "A walk-in repair record already uses this mobile number. Enter your private Tracking Code to verify ownership, or ask our service desk to confirm linking.");
         }
 
-        JobCard job = jobCardRepository.findDetailByJobNumber(jobNumber.toUpperCase(Locale.ROOT)).orElse(null);
-        if (job == null
-                || !job.getCustomer().getId().equals(existingCustomer.getId())
-                || !TrackingCodeUtils.matches(trackingCode, job.getTrackingCodeHash())) {
+        boolean matched;
+        if (jobNumber != null) {
+            JobCard job = jobCardRepository.findDetailByJobNumber(jobNumber.toUpperCase(Locale.ROOT)).orElse(null);
+            matched = job != null
+                    && job.getCustomer().getId().equals(existingCustomer.getId())
+                    && TrackingCodeUtils.matches(trackingCode, job.getTrackingCodeHash());
+        } else {
+            matched = jobCardRepository.findByCustomerId(existingCustomer.getId()).stream()
+                    .anyMatch(job -> TrackingCodeUtils.matches(trackingCode, job.getTrackingCodeHash()));
+        }
+        if (!matched) {
             throw new ConflictException(
-                    "Verification details did not match an existing repair record for this mobile number.");
+                    "Verification tracking code did not match an existing repair record for this mobile number.");
         }
     }
 

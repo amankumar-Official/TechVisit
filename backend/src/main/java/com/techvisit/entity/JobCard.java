@@ -207,6 +207,18 @@ public class JobCard {
     @Column(name = "tracking_code_hash", nullable = false, length = 128)
     private String trackingCodeHash;
 
+    @Size(max = 255)
+    @Column(name = "tracking_code_encrypted", length = 255)
+    private String trackingCodeEncrypted;
+
+    @Size(max = 128)
+    @Column(name = "quote_otp_hash", length = 128)
+    private String quoteOtpHash;
+
+    @Size(max = 255)
+    @Column(name = "quote_otp_encrypted", length = 255)
+    private String quoteOtpEncrypted;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

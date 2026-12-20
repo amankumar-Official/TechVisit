@@ -1,6 +1,12 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import {
+  HttpClient,
+  HttpHeaders,
+  HttpParams,
+  HttpEventType,
+  HttpResponse,
+} from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, tap, map, filter } from 'rxjs';
 import {
   BookingCreatedResponse,
   CancelBookingRequest,
@@ -32,7 +38,42 @@ export class PublicBookingApiService {
     });
   }
 
-  createRequest(payload: CreatePublicBookingRequest): Observable<BookingCreatedResponse> {
+  createRequest(
+    payload: CreatePublicBookingRequest,
+    photos: File[][] = [],
+    progress?: (value: number) => void,
+  ): Observable<BookingCreatedResponse> {
+    if (photos.some((group) => group.length)) {
+      const body = new FormData();
+      body.append(
+        'booking',
+        new Blob([JSON.stringify(payload)], { type: 'application/json' }),
+        'booking.json',
+      );
+      photos.forEach((group, index) =>
+        group.forEach((file) => body.append('photos_' + index, file, file.name)),
+      );
+      return this.http
+        .post<BookingCreatedResponse>(this.config.apiUrl('/public/requests'), body, {
+          reportProgress: true,
+          observe: 'events',
+        })
+        .pipe(
+          tap((event) => {
+            if (event.type === HttpEventType.UploadProgress && event.total) {
+              progress?.(Math.round((event.loaded * 100) / event.total));
+            }
+          }),
+          filter(
+            (event): event is HttpResponse<BookingCreatedResponse> =>
+              event.type === HttpEventType.Response,
+          ),
+          map((response) => {
+            if (!response.body) throw new Error('Missing booking confirmation.');
+            return response.body;
+          }),
+        );
+    }
     return this.http.post<BookingCreatedResponse>(this.config.apiUrl('/public/requests'), payload);
   }
 
@@ -58,7 +99,9 @@ export class PublicBookingApiService {
   ): Observable<PublicTrackResponse> {
     const headers = new HttpHeaders().set('X-Tracking-Code', trackingCode.trim());
     return this.http.post<PublicTrackResponse>(
-      this.config.apiUrl(`/public/track/${encodeURIComponent(jobNumber.trim().toUpperCase())}/cancel`),
+      this.config.apiUrl(
+        `/public/track/${encodeURIComponent(jobNumber.trim().toUpperCase())}/cancel`,
+      ),
       payload,
       { headers },
     );

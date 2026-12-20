@@ -6,6 +6,7 @@ import {
   CustomerLookupRequest,
   CustomerLookupResponse,
   DashboardSummaryResponse,
+  TechnicianProfileResponse,
   TechnicianSummaryDto,
   UpdateTechnicianActiveRequest,
 } from '../models';
@@ -27,6 +28,12 @@ export class AdminApiService {
     return this.http.get<TechnicianSummaryDto[]>(this.config.apiUrl('/users/technicians'), {
       context: backgroundHttpContext(silent, false),
     });
+  }
+
+  getTechnicianProfile(id: number): Observable<TechnicianProfileResponse> {
+    return this.http.get<TechnicianProfileResponse>(
+      this.config.apiUrl(`/users/technicians/${id}/profile`),
+    );
   }
 
   createTechnician(payload: CreateTechnicianRequest): Observable<TechnicianSummaryDto> {

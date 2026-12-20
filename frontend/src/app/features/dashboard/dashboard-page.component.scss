@@ -2,6 +2,12 @@
   display: flex;
   flex-direction: column;
   gap: 18px;
+  max-width: 100%;
+}
+
+.tv-dashboard-page > mat-card {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .tv-dash-header {
@@ -31,7 +37,7 @@
 
 .tv-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -68,7 +74,7 @@
 
 .tv-tech-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 12px;
   padding-top: 12px;
 }
@@ -77,17 +83,30 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 10px 12px;
   border-radius: 8px;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
+  min-width: 0;
 }
 
 .tv-tech-controls {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.tv-tech-link {
+  color: #0f3d5e;
+  text-decoration: none;
+  font-weight: 600;
+
+  &:hover {
+    text-decoration: underline;
+  }
 }
 
 .tv-tech-pill {
@@ -121,17 +140,25 @@
 
 .tv-filter-btns {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding-bottom: 20px;
 }
 
 .tv-table-scroll {
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .tv-jobs-table {
   width: 100%;
-  min-width: 820px;
+  min-width: 740px;
+}
+
+.tv-jobs-table th.mat-mdc-header-cell,
+.tv-jobs-table td.mat-mdc-cell {
+  padding: 10px;
 }
 
 .tv-job-num-cell {
@@ -147,4 +174,67 @@
   padding: 20px;
   text-align: center;
   color: #64748b;
+}
+
+.tv-kpi-card {
+  gap: 8px;
+}
+.tv-kpi-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.92rem;
+  text-transform: none;
+  color: #51607a;
+}
+.tv-kpi-label mat-icon {
+  flex: none;
+  color: var(--accent);
+}
+.tv-kpi-card--alert mat-icon {
+  color: #b72b33;
+}
+.tv-kpi-val {
+  font-size: 1.65rem;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.tv-kpi-card:last-child {
+  background: #153784;
+}
+.tv-kpi-card:last-child :is(span, strong, mat-icon) {
+  color: white;
+}
+.tv-tech-card {
+  flex-wrap: wrap;
+}
+@media (max-width: 1160px) {
+  .tv-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .tv-kpi-label {
+    font-size: 0.85rem;
+  }
+  .tv-kpi-card {
+    padding: 12px;
+  }
+  .tv-tech-grid {
+    grid-template-columns: 1fr;
+  }
+  .tv-filter-bar mat-form-field {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+  .tv-filter-btns {
+    padding-bottom: 0;
+    width: 100%;
+  }
+}
+
+@media (max-width: 440px) {
+  .tv-kpi-grid {
+    grid-template-columns: 1fr;
+  }
 }

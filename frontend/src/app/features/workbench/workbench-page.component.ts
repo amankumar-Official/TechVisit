@@ -1,3 +1,4 @@
+import { PhotoGalleryComponent } from '../../shared/components/photos/photo-gallery.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -39,6 +40,7 @@ import {
   selector: 'app-workbench-page',
   standalone: true,
   imports: [
+    PhotoGalleryComponent,
     ReactiveFormsModule,
     RouterLink,
     MatTabsModule,

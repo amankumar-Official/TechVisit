@@ -1,0 +1,40 @@
+<dialog #chooser aria-labelledby="problem-title" aria-describedby="problem-help">
+  <button type="button" class="close" aria-label="Close" (click)="chooser.close()">
+    <mat-icon>close</mat-icon>
+  </button>
+  <div class="device-name"><img [src]="current().image" alt="" />{{ current().label }}</div>
+  <h2 id="problem-title">What’s wrong?</h2>
+  <p id="problem-help">
+    Choose all that apply. You can describe each problem in your own words when booking.
+  </p>
+  <div class="options">
+    @for (issue of current().issues; track issue) {
+      <button type="button" [attr.aria-pressed]="issues().includes(issue)" (click)="toggle(issue)">
+        <mat-icon aria-hidden="true">{{
+          issues().includes(issue) ? 'check_box' : 'check_box_outline_blank'
+        }}</mat-icon>
+        {{ titles[issue] }}
+      </button>
+    }
+  </div>
+  <a
+    class="next"
+    [routerLink]="auth.isCustomer() ? '/book' : '/login'"
+    [queryParams]="{ device: current().type, issue: issues() }"
+    (click)="chooser.close()"
+  >
+    {{ auth.isCustomer() ? 'Continue to booking' : 'Sign in to book' }}
+    <mat-icon aria-hidden="true">arrow_forward</mat-icon>
+  </a>
+  @if (!auth.isCustomer()) {
+    <p class="new">
+      New to TechVisit?
+      <a
+        routerLink="/register"
+        [queryParams]="{ device: current().type, issue: issues() }"
+        (click)="chooser.close()"
+        >Create an account</a
+      >
+    </p>
+  }
+</dialog>

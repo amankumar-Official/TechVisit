@@ -21,6 +21,12 @@ public interface JobCardRepository extends JpaRepository<JobCard, Long> {
 
     Optional<JobCard> findByJobNumber(String jobNumber);
 
+    List<JobCard> findByCustomerId(Long customerId);
+ 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT j FROM JobCard j WHERE j.jobNumber = :number AND j.customer.user.id = :userId")
+    Optional<JobCard> lockOwnedBooking(@Param("number") String number, @Param("userId") Long userId);
+
     @EntityGraph(attributePaths = {"customer", "technician"})
     @Query("SELECT j FROM JobCard j WHERE j.id = :id")
     Optional<JobCard> findDetailById(@Param("id") Long id);
@@ -96,6 +102,12 @@ public interface JobCardRepository extends JpaRepository<JobCard, Long> {
             @Param("technicianId") Long technicianId,
             @Param("activeStatuses") Collection<JobStatus> activeStatuses
     );
+
+    List<JobCard> findTop20ByTechnicianIdOrderByUpdatedAtDescIdDesc(Long technicianId);
+
+    long countByTechnicianIdAndStatusIn(Long technicianId, Collection<JobStatus> statuses);
+
+    long countByTechnicianIdAndStatus(Long technicianId, JobStatus status);
 
     @Query("""
             SELECT COUNT(j) > 0 FROM JobCard j

@@ -27,6 +27,11 @@ public final class TrackingCodeUtils {
         return "TV-" + TOKEN_ENCODER.encodeToString(randomBytes);
     }
 
+    /** Generates a 6-digit numeric OTP for customer quote approval verification. */
+    public static String generateQuoteApprovalOtp() {
+        return String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
+    }
+
     public static String sha256Hex(String rawTrackingCode) {
         if (rawTrackingCode == null) {
             return "";

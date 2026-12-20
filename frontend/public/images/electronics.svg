@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 148" fill="none">
+<defs><linearGradient id="metal" x2="1" y2="0"><stop offset="0.000" stop-color="#57647b"/><stop offset="0.200" stop-color="#f7fbff"/><stop offset="0.400" stop-color="#8c99b4"/><stop offset="0.600" stop-color="#d4dcea"/><stop offset="0.800" stop-color="#738196"/><stop offset="1.000" stop-color="#b6c1d3"/></linearGradient><linearGradient id="dark" x2="1" y2=".8"><stop offset="0.000" stop-color="#475269"/><stop offset="0.333" stop-color="#111728"/><stop offset="0.667" stop-color="#384964"/><stop offset="1.000" stop-color="#0d1322"/></linearGradient><linearGradient id="glass" x2="1" y2=".8"><stop offset="0.000" stop-color="#040719"/><stop offset="0.500" stop-color="#2f394c"/><stop offset="1.000" stop-color="#121622"/></linearGradient><linearGradient id="paint" x2="1" y2=".8"><stop offset="0.000" stop-color="#5f6a80"/><stop offset="0.500" stop-color="#37435b"/><stop offset="1.000" stop-color="#202a42"/></linearGradient><linearGradient id="wave" x1=".3" x2=".6" y1="0" y2="1"><stop offset="0.000" stop-color="#202a42"/><stop offset="0.500" stop-color="#37435b"/><stop offset="1.000" stop-color="#5f6a80"/></linearGradient><linearGradient id="reflection" x2=".3" y2=".93"><stop offset="0.000" stop-color="#fbfdff"/><stop offset="0.500" stop-color="#bccce0"/><stop offset="1.000" stop-color="#899ab2"/></linearGradient><filter id="shadow" x="-50%" y="-150%" width="200%" height="400%"><feGaussianBlur stdDeviation="3"/></filter></defs>
+<ellipse cx="110" cy="135" rx="72" ry="4" fill="#182e58" opacity=".18" filter="url(#shadow)"/>
+<path d="M52 103C-4-2 176-20 154 95" stroke="#253248" stroke-width="14"/><path d="M48 90C9-3 168-13 156 90" stroke="url(#metal)" stroke-width="6"/>
+<path d="M39 59C49 7 133-2 151 49" stroke="#11182b" stroke-width="10"/>
+<g transform="rotate(-22 60 98)"><rect x="35" y="70" width="45" height="61" rx="21" fill="url(#dark)"/>
+<rect x="56" y="68" width="24" height="64" rx="12" fill="#141b2b" stroke="#526377"/>
+<rect x="36" y="74" width="25" height="53" rx="12" fill="url(#metal)"/></g>
+<g transform="rotate(15 143 94)"><rect x="111" y="69" width="51" height="59" rx="20" fill="url(#dark)"/>
+<rect x="130" y="67" width="36" height="61" rx="17" fill="url(#reflection)" stroke="#647183"/>
+<ellipse cx="151" cy="97" rx="12" ry="23" fill="url(#metal)"/></g>
+<rect x="150" y="76" width="37" height="60" rx="7" fill="url(#dark)"/><rect x="149" y="76" width="35" height="60" rx="6" fill="url(#paint)"/>
+<g stroke="#627584" fill="#121c30" stroke-width="2"><circle cx="166.5" cy="91" r="8"/><circle cx="166.5" cy="117" r="13"/></g>
+<circle cx="166.5" cy="117" r="6" fill="url(#dark)"/><circle cx="166.5" cy="91" r="3" fill="#243346"/>
+</svg>

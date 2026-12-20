@@ -2,7 +2,7 @@
   <header class="tv-inv-header">
     <div>
       <h1>Spare Parts Inventory</h1>
-      <p>Manage part catalog, thresholds, and optimistic-locked stock updates.</p>
+      <p>Manage spare parts, unique part codes (SKU), unit prices, and stock alerts.</p>
     </div>
     <div class="tv-inv-actions">
       <button mat-stroked-button type="button" (click)="loadParts()">
@@ -29,7 +29,7 @@
             </ng-container>
 
             <ng-container matColumnDef="sku">
-              <th mat-header-cell *matHeaderCellDef>SKU</th>
+              <th mat-header-cell *matHeaderCellDef>Part Code (SKU)</th>
               <td mat-cell *matCellDef="let row"><code>{{ row.sku }}</code></td>
             </ng-container>
 
@@ -44,7 +44,7 @@
             </ng-container>
 
             <ng-container matColumnDef="lowStockThreshold">
-              <th mat-header-cell *matHeaderCellDef>Low Threshold</th>
+              <th mat-header-cell *matHeaderCellDef>Alert Level</th>
               <td mat-cell *matCellDef="let row">{{ row.lowStockThreshold }}</td>
             </ng-container>
 

@@ -28,8 +28,9 @@ export class ShopWindowPipe implements PipeTransform {
     startIso: string | null | undefined,
     endIso: string | null | undefined,
     timeZone = 'Asia/Kolkata',
+    timeOnly = false,
   ): string {
-    return formatShopWindow(startIso, endIso, timeZone);
+    return formatShopWindow(startIso, endIso, timeZone, timeOnly);
   }
 }
 

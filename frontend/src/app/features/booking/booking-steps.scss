@@ -1,0 +1,176 @@
+.tv-booking-page {
+  max-width: 872px;
+}
+.tv-booking-form mat-card[hidden] {
+  display: none;
+}
+.tv-booking-form mat-card {
+  padding: 10px;
+}
+.tv-hero-header {
+  margin-top: 12px;
+}
+.tv-hero-header h1 {
+  font-size: 2rem;
+  color: var(--ink);
+}
+.booking-steps {
+  display: flex;
+  list-style: none;
+  margin: 22px 0;
+  padding: 0;
+}
+.booking-steps li {
+  display: flex;
+  align-items: center;
+}
+.booking-steps li:not(:last-child) {
+  flex: auto;
+}
+.booking-steps li:not(:last-child)::after {
+  content: '';
+  flex: auto;
+  height: 2px;
+  background: #d9e2f2;
+  margin: 0 16px;
+}
+.booking-steps button {
+  display: flex;
+  align-items: center;
+  padding: 0;
+  gap: 10px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 700;
+}
+.booking-steps span {
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  background: #e8edf7;
+}
+.current button {
+  color: var(--accent);
+}
+.current span {
+  background: var(--accent);
+  color: white;
+}
+.done button {
+  color: #05715a;
+  cursor: pointer;
+}
+.done span {
+  background: #d5f6ed;
+}
+.tv-slot-option.mat-mdc-radio-checked {
+  background: var(--soft);
+  border-color: var(--accent);
+}
+.tv-slot-option:hover {
+  border-color: var(--accent);
+}
+.visit-review {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px;
+  background: var(--soft);
+  border-radius: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  margin-bottom: 10px;
+}
+.visit-review mat-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.visit-review button {
+  margin-left: auto;
+}
+.tv-submit-bar > button:first-child:not(:last-child) {
+  margin-right: auto;
+}
+@media (max-width: 600px) {
+  .booking-steps button {
+    font-size: 0.78rem;
+    flex-direction: column;
+    gap: 4px;
+    text-align: center;
+    line-height: 1.25;
+  }
+  .booking-steps li:not(:last-child)::after {
+    align-self: flex-start;
+    margin: 15px 6px 0;
+    min-width: 8px;
+  }
+  .tv-booking-form mat-card {
+    padding: 0;
+  }
+  .tv-date-field {
+    max-width: 100%;
+  }
+  .tv-submit-btn {
+    width: 100%;
+  }
+  .visit-review {
+    gap: 6px;
+    padding: 10px;
+    font-size: 0.85rem;
+  }
+  .tv-slot-grid,
+  .tv-two-col,
+  .tv-three-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.extra-note summary {
+  color: #274ab0;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+.extra-note mat-form-field {
+  width: 100%;
+  margin-top: 14px;
+}
+.tv-slot-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(208px, 100%), 1fr));
+}
+.tv-slot-option {
+  padding: 6px 4px;
+}
+.tv-booking-form .tv-slot-option {
+  border-radius: 12px;
+}
+.tv-confirmation-actions > button {
+  margin: 0;
+}
+@media (max-width: 600px) {
+  .tv-confirmation-actions > button {
+    flex: 1 1 140px;
+  }
+  .tv-submit-bar {
+    gap: 8px;
+  }
+}
+
+.upload-progress {
+  background: white;
+  padding: 14px 16px;
+  border-radius: 14px;
+  color: #173777;
+  font-weight: 700;
+}
+.upload-progress progress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin-top: 8px;
+  accent-color: var(--accent);
+}

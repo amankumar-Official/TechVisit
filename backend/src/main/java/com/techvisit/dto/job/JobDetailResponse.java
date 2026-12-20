@@ -58,7 +58,8 @@ public record JobDetailResponse(
             String symptom,
             String privateDetails,
             IssueOutcome outcome,
-            String resolution
+            String resolution,
+            List<String> photoIds
     ) {
     }
 

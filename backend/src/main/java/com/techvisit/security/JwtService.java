@@ -21,6 +21,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class JwtService {
 
+    private static final String EMAIL_OTP_PURPOSE = "EMAIL_OTP";
+
     private final TechVisitProperties properties;
     private final Clock clock;
     private final SecretKey signingKey;
@@ -58,7 +60,42 @@ public class JwtService {
                 .compact();
     }
 
+    public String generateEmailOtpToken(
+            String normalizedEmail,
+            String otpHash,
+            String nonce,
+            Instant now,
+            Instant expiresAt
+    ) {
+        return Jwts.builder()
+                .issuer(properties.getJwt().getIssuer())
+                .subject(normalizedEmail)
+                .claim("purpose", EMAIL_OTP_PURPOSE)
+                .claim("otpHash", otpHash)
+                .claim("nonce", nonce)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(expiresAt))
+                .signWith(signingKey, expectedAlgorithm)
+                .compact();
+    }
+
     public Claims parseAndValidate(String token) {
+        Claims claims = parseSignedClaims(token);
+        if (claims.get("purpose") != null) {
+            throw new JwtException("Token purpose is not valid for API authentication.");
+        }
+        return claims;
+    }
+
+    public Claims parseEmailOtpClaims(String token) {
+        Claims claims = parseSignedClaims(token);
+        if (!EMAIL_OTP_PURPOSE.equals(claims.get("purpose", String.class))) {
+            throw new JwtException("Invalid email OTP verification token.");
+        }
+        return claims;
+    }
+
+    private Claims parseSignedClaims(String token) {
         Jws<Claims> jws = Jwts.parser()
                 .verifyWith(signingKey)
                 .requireIssuer(properties.getJwt().getIssuer())

@@ -68,7 +68,8 @@ import { AdminApiService, NotificationService } from '../../core/services';
   `,
   styles: `
     .tv-tech-dialog {
-      min-width: min(420px, 80vw);
+      min-width: min(420px, calc(100vw - 64px));
+      width: 100%;
     }
 
     .tv-dialog-form {

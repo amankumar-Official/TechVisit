@@ -72,10 +72,8 @@ export class InventoryPageComponent implements OnInit {
       .subscribe((res) => {
         if (res?.savedPart) {
           this.notifications.success(`Added ${res.savedPart.partName}.`);
-          this.loadParts();
-        } else {
-          this.loadParts();
         }
+        this.loadParts();
       });
   }
 

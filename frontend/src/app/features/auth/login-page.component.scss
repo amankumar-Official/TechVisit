@@ -1,13 +1,14 @@
 .tv-login-wrapper {
   display: flex;
   justify-content: center;
-  padding-top: 28px;
+  padding-top: clamp(28px, 6vh, 76px);
   padding-bottom: 28px;
 }
 
 .tv-login-card {
   width: 100%;
-  max-width: 490px;
+  max-width: 494px;
+  padding: 12px clamp(0px, 2.5vw, 22px);
 }
 
 .tv-login-header {
@@ -15,21 +16,14 @@
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 20px 24px 4px;
+  padding: 18px 0 4px;
+  flex-direction: column;
   text-align: center;
-}
-
-.tv-brand-avatar {
-  color: #0f3d5e;
-  font-size: 32px;
-  width: 32px;
-  height: 32px;
-  flex-shrink: 0;
 }
 
 .tv-login-title {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: 1.9rem;
   font-weight: 600;
   color: #0f172a;
 }
@@ -71,15 +65,88 @@
   font-size: 0.9rem;
 }
 
-.tv-track-footer {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid #e2e8f0;
+.subtitle {
+  text-align: center;
+  margin: 4px 0 12px;
+  color: var(--muted);
+}
+.chosen {
+  background: var(--soft);
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  border-radius: 14px;
+  padding: 12px;
+  gap: 10px;
+  margin: 18px 0;
+}
+.chosen p {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: #415578;
+}
+.chosen a {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.previous summary {
+  color: #314974;
+  cursor: pointer;
+  font-size: 0.92rem;
+}
+.previous mat-form-field {
+  width: 100%;
+  margin-top: 16px;
+}
+.tv-login-form {
+  gap: 10px;
+}
+.tv-login-form button.tv-login-btn {
+  height: 50px;
+  margin-top: 8px;
+}
+.tv-email-otp-row {
+  display: flex;
+  align-items: flex-start;
   gap: 8px;
-  font-size: 0.88rem;
-  color: #475569;
+}
+.tv-email-otp-row mat-form-field {
+  flex: 1 1 auto;
+}
+.tv-send-otp-btn {
+  margin-top: 4px;
+  height: 48px;
+  white-space: nowrap;
+}
+.tv-otp-sent-note {
+  margin: -2px 0 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  font-size: 0.85rem;
+}
+@media (max-width: 480px) {
+  .tv-email-otp-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+  .tv-email-otp-row mat-form-field {
+    width: 100%;
+  }
+  .tv-send-otp-btn {
+    width: 100%;
+    margin-top: 0;
+  }
+  .tv-login-card {
+    padding: 4px 0;
+  }
+  .chosen img {
+    width: 52px;
+    height: 42px;
+  }
 }

@@ -26,7 +26,9 @@ import com.techvisit.repository.JobStatusHistoryRepository;
 import com.techvisit.repository.SparePartRepository;
 import com.techvisit.repository.UserRepository;
 import com.techvisit.security.RateLimitingFilter;
+import com.techvisit.security.TrackingCodeCipher;
 import com.techvisit.support.AbstractMySqlIntegrationTest;
+import com.techvisit.support.RecordingTestJavaMailSender;
 import com.techvisit.util.TrackingCodeUtils;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -97,6 +99,12 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
     private RateLimitingFilter rateLimitingFilter;
 
     @Autowired
+    private TrackingCodeCipher trackingCodeCipher;
+
+    @Autowired
+    private RecordingTestJavaMailSender recordingMailSender;
+
+    @Autowired
     private Clock clock;
 
     @Autowired
@@ -110,6 +118,7 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
     @BeforeEach
     void setUp() throws Exception {
         rateLimitingFilter.reset();
+        recordingMailSender.clear();
         customerTokensByPhone.clear();
         transactionTemplate.executeWithoutResult(status -> {
             jobCardPartRepository.deleteAllInBatch();
@@ -394,11 +403,22 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
 
         String zeroIssueId = zeroJob.getReportedIssues().get(0).issueId();
         zVer = updateIssue(zeroJob.getId(), zeroIssueId, "FIXED", "Reseated battery connector; no charge.", zVer, tech2Token);
+
+        mockMvc.perform(post("/api/job-cards/" + zeroJob.getId() + "/close")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech2Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "summary", "Attempt without completion OTP.",
+                                "version", zVer))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.completionOtp").isNotEmpty());
+
         mockMvc.perform(post("/api/job-cards/" + zeroJob.getId() + "/close")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech2Token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "summary", "Connector reseated under courtesy check.",
+                                "completionOtp", activeQuoteOtp(zeroJob.getId()),
                                 "version", zVer))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("COMPLETED"))
@@ -412,7 +432,62 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
         long tVer = acceptAs(threeJob.getId(), threeJob.getVersion(), tech1Token);
         tVer = patchStatus(threeJob.getId(), "ON_THE_WAY", null, false, null, tVer, tech1Token);
         tVer = patchStatus(threeJob.getId(), "ON_SITE", null, false, null, tVer, tech1Token);
+
+        // OTP security checks: missing/wrong OTP fails 400; tech view hides OTP; customer track exposes 6-digit OTP; approving rotates OTP
+        MvcResult customerTrackAtSite = mockMvc.perform(get("/api/public/track/" + threeJobNumber)
+                        .header("X-Tracking-Code", threeTrackingCode))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quoteApprovalOtp").isString())
+                .andReturn();
+        String initialCustomerOtp = objectMapper.readTree(customerTrackAtSite.getResponse().getContentAsString())
+                .get("quoteApprovalOtp").asString();
+        assertThat(initialCustomerOtp).matches("\\d{6}");
+
+        mockMvc.perform(get("/api/job-cards/" + threeJob.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech1Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quoteApprovalOtp").doesNotExist())
+                .andExpect(jsonPath("$.quoteOtpHash").doesNotExist())
+                .andExpect(jsonPath("$.quoteOtpEncrypted").doesNotExist());
+
+        mockMvc.perform(post("/api/job-cards/" + threeJob.getId() + "/quote")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "diagnosis", "Needs thermal service and power rail check",
+                                "estimatedCost", new BigDecimal("1000.00"),
+                                "decision", "APPROVED",
+                                "version", tVer))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.approvalOtp").isNotEmpty());
+
+        String wrongOtp = initialCustomerOtp.equals("000000") ? "999999" : "000000";
+        mockMvc.perform(post("/api/job-cards/" + threeJob.getId() + "/quote")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "diagnosis", "Needs thermal service and power rail check",
+                                "estimatedCost", new BigDecimal("1000.00"),
+                                "decision", "APPROVED",
+                                "approvalOtp", wrongOtp,
+                                "version", tVer))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.approvalOtp").isNotEmpty());
+
         tVer = approveQuote(threeJob.getId(), "Needs thermal service and power rail check", new BigDecimal("1000.00"), tVer, tech1Token);
+
+        // Old OTP cannot be replayed for a revised quote after rotation
+        mockMvc.perform(post("/api/job-cards/" + threeJob.getId() + "/quote")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "diagnosis", "Replay attempt",
+                                "estimatedCost", new BigDecimal("1200.00"),
+                                "decision", "APPROVED",
+                                "approvalOtp", initialCustomerOtp,
+                                "version", tVer))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.approvalOtp").isNotEmpty());
 
         // Add 2x Thermal Paste (701.00 + 18% = 827.18 <= 1000.00)
         MvcResult partRes = mockMvc.perform(post("/api/job-cards/" + threeJob.getId() + "/parts")
@@ -479,6 +554,7 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
                                 "diagnosis", "Lower attempt",
                                 "estimatedCost", new BigDecimal("500.00"),
                                 "decision", "APPROVED",
+                                "approvalOtp", activeQuoteOtp(threeJob.getId()),
                                 "version", tVer))))
                 .andExpect(status().isConflict());
 
@@ -589,7 +665,7 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
                 .count();
         assertThat(keyboardIssueEvents).isEqualTo(1L);
 
-        mockMvc.perform(post("/api/job-cards/" + threeJob.getId() + "/close")
+        MvcResult unresolvedClose = mockMvc.perform(post("/api/job-cards/" + threeJob.getId() + "/close")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech1Token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -600,7 +676,57 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
                 .andExpect(jsonPath("$.totalCost").value(1180.00))
                 .andExpect(jsonPath("$.issues[0].outcome").value("FIXED"))
                 .andExpect(jsonPath("$.issues[1].outcome").value("FIXED"))
-                .andExpect(jsonPath("$.issues[2].outcome").value("UNRESOLVED"));
+                .andExpect(jsonPath("$.issues[2].outcome").value("UNRESOLVED"))
+                .andReturn();
+        tVer = objectMapper.readTree(unresolvedClose.getResponse().getContentAsString()).get("version").asLong();
+
+        // Technician reschedules the UNRESOLVED job for customer revisit -> returns to ACCEPTED and resumes approved scope without extra fee OTP
+        Instant slotDay2FollowUp = slotDay2.plus(2, ChronoUnit.HOURS);
+        MvcResult followUpRevisit = mockMvc.perform(post("/api/job-cards/" + threeJob.getId() + "/revisit")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "visitStart", slotDay2FollowUp.toString(),
+                                "note", "Customer revisit to replace keyboard deck",
+                                "version", tVer))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.totalCost").value(1180.00))
+                .andReturn();
+        tVer = objectMapper.readTree(followUpRevisit.getResponse().getContentAsString()).get("version").asLong();
+        tVer = patchStatus(threeJob.getId(), "ON_THE_WAY", null, false, null, tVer, tech1Token);
+        tVer = patchStatus(threeJob.getId(), "ON_SITE", null, false, null, tVer, tech1Token);
+
+        // Resuming previously approved scope on revisit does NOT ask customer for a duplicate fee OTP
+        MvcResult resumedQuoteRes = mockMvc.perform(post("/api/job-cards/" + threeJob.getId() + "/quote")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "diagnosis", "Revised thermal + labor scope",
+                                "estimatedCost", new BigDecimal("1500.00"),
+                                "decision", "APPROVED",
+                                "version", tVer))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_REPAIR"))
+                .andReturn();
+        tVer = objectMapper.readTree(resumedQuoteRes.getResponse().getContentAsString()).get("version").asLong();
+
+        tVer = updateIssue(threeJob.getId(), issue3, "FIXED", "Installed replacement keyboard deck cleanly.", tVer, tech1Token);
+        String completionOtp = objectMapper.readTree(mockMvc.perform(get("/api/public/track/" + threeJobNumber)
+                        .header("X-Tracking-Code", threeTrackingCode))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.quoteApprovalOtp").isString())
+                .andReturn().getResponse().getContentAsString()).get("quoteApprovalOtp").asString();
+
+        mockMvc.perform(post("/api/job-cards/" + threeJob.getId() + "/close")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "summary", "All 3 issues fixed after customer revisit.",
+                                "completionOtp", completionOtp,
+                                "version", tVer))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
     }
 
     @Test
@@ -825,13 +951,25 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
             return existing;
         }
         String email = "customer-" + phone.replaceAll("[^0-9]", "") + "@techvisit.test";
+        MvcResult otpRes = mockMvc.perform(post("/api/auth/register/email-otp")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", email,
+                                "fullName", fullName
+                        ))))
+                .andExpect(status().isOk())
+                .andReturn();
+        String otpToken = objectMapper.readTree(otpRes.getResponse().getContentAsString()).get("otpToken").asString();
+        String emailOtp = recordingMailSender.getLastOtpFor(email);
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "fullName", fullName,
                                 "phone", phone,
                                 "email", email,
-                                "password", "custPass123"
+                                "password", "custPass123",
+                                "emailOtp", emailOtp,
+                                "otpToken", otpToken
                         ))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.token").doesNotExist());
@@ -889,10 +1027,16 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
                                 "diagnosis", diagnosis,
                                 "estimatedCost", estimatedCost,
                                 "decision", "APPROVED",
+                                "approvalOtp", activeQuoteOtp(jobId),
                                 "version", version))))
                 .andExpect(status().isOk())
                 .andReturn();
         return objectMapper.readTree(res.getResponse().getContentAsString()).get("version").asLong();
+    }
+
+    private String activeQuoteOtp(Long jobId) {
+        JobCard job = jobCardRepository.findById(jobId).orElseThrow();
+        return trackingCodeCipher.decrypt(job.getQuoteOtpEncrypted());
     }
 
     private long updateIssue(Long jobId, String issueId, String outcome, String resolution, long version, String token)

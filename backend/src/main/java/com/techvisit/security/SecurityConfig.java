@@ -48,9 +48,14 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/public/slots").permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/api/public/reviews").permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/api/reviews").authenticated();
+                    auth.requestMatchers(HttpMethod.POST, "/api/reviews/*/vote").authenticated();
+                    auth.requestMatchers(HttpMethod.GET, "/api/repair-photos/*/*").hasAnyRole("ADMIN", "TECHNICIAN", "CUSTOMER");
                     auth.requestMatchers(HttpMethod.GET, "/api/public/track/*").permitAll();
                     auth.requestMatchers(HttpMethod.POST, "/api/public/track/*/cancel").permitAll();
                     auth.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll();
+                    auth.requestMatchers(HttpMethod.POST, "/api/auth/register/email-otp").permitAll();
                     auth.requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll();
 
                     // Customer-only booking & self-service endpoints
@@ -112,7 +117,12 @@ public class SecurityConfig {
                 .toList();
         config.setAllowedOrigins(trimmedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-Tracking-Code", "Idempotency-Key"));
+        config.setAllowedHeaders(List.of(
+                "Authorization",
+                "Content-Type",
+                "X-Tracking-Code",
+                "Idempotency-Key"
+        ));
         config.setExposedHeaders(List.of("Content-Disposition", "Cache-Control"));
         config.setAllowCredentials(false);
         config.setMaxAge(3600L);

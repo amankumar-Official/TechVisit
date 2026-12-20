@@ -1,3 +1,4 @@
+import { PhotoGalleryComponent } from '../../shared/components/photos/photo-gallery.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -9,6 +10,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
+  AbstractControl,
   FormControl,
   NonNullableFormBuilder,
   ReactiveFormsModule,
@@ -50,6 +52,7 @@ import {
   ConfirmDialogData,
   ConfirmDialogResult,
   StatusBadgeComponent,
+  TimelineCardComponent,
 } from '../../shared/components';
 import {
   DeviceLabelPipe,
@@ -75,6 +78,7 @@ interface IssueControlPair {
   selector: 'app-job-card-detail-page',
   standalone: true,
   imports: [
+    PhotoGalleryComponent,
     ReactiveFormsModule,
     RouterLink,
     MatCardModule,
@@ -88,6 +92,7 @@ interface IssueControlPair {
     MatCheckboxModule,
     MatRadioModule,
     StatusBadgeComponent,
+    TimelineCardComponent,
     DeviceLabelPipe,
     IssueCategoryLabelPipe,
     ShopDateTimePipe,
@@ -134,8 +139,17 @@ export class JobCardDetailPageComponent implements OnInit {
   protected readonly closeSubmitting = signal<boolean>(false);
   protected readonly adminActionSubmitting = signal<boolean>(false);
   protected readonly detailLoading = signal<boolean>(false);
-  protected readonly downloadingInvoice = signal<boolean>(false);
   protected readonly savingIssueId = signal<string | null>(null);
+  protected readonly earlyCloseExpanded = signal<boolean>(false);
+
+  protected readonly techSteps: ReadonlyArray<{ readonly num: 1 | 2 | 3 | 4 | 5 | 6; readonly label: string }> = [
+    { num: 1, label: 'Start Travel' },
+    { num: 2, label: 'Arrive On Site' },
+    { num: 3, label: 'Quote & OTP' },
+    { num: 4, label: 'Parts & Labor' },
+    { num: 5, label: 'Issue Outcomes' },
+    { num: 6, label: 'Close Job' },
+  ];
 
   private pendingPartRequestKey: string | null = null;
   private lastDeclinedRevision: { diagnosis: string; estimatedCost: number } | null = null;
@@ -158,11 +172,6 @@ export class JobCardDetailPageComponent implements OnInit {
     );
   });
 
-  protected readonly isClosed = computed(() => {
-    const status = this.job()?.status;
-    return status === 'COMPLETED' || status === 'UNRESOLVED';
-  });
-
   protected readonly canReleaseBeforeDeparture = computed(() => {
     const current = this.job();
     return current !== null && current.status === 'ACCEPTED' && current.firstDepartedAt === null;
@@ -173,7 +182,8 @@ export class JobCardDetailPageComponent implements OnInit {
     return (
       this.authService.isAdmin() &&
       current !== null &&
-      (current.status === 'OPEN' || (current.status === 'ACCEPTED' && current.firstDepartedAt === null))
+      (current.status === 'OPEN' ||
+        (current.status === 'ACCEPTED' && current.firstDepartedAt === null))
     );
   });
 
@@ -197,19 +207,9 @@ export class JobCardDetailPageComponent implements OnInit {
       this.authService.isTechnician() &&
       current !== null &&
       (current.status === 'WAITING_FOR_PARTS' ||
-        (current.status === 'ACCEPTED' && current.firstDepartedAt !== null))
-    );
-  });
-
-  protected readonly canTechClose = computed(() => {
-    const current = this.job();
-    return (
-      this.authService.isTechnician() &&
-      current !== null &&
-      (current.status === 'ON_THE_WAY' ||
-        current.status === 'ON_SITE' ||
-        current.status === 'IN_REPAIR' ||
-        current.status === 'WAITING_FOR_PARTS')
+        current.status === 'UNRESOLVED' ||
+        (current.status === 'ACCEPTED' && current.firstDepartedAt !== null) ||
+        (current.status === 'IN_REPAIR' && current.issues.some((i) => i.outcome === 'UNRESOLVED')))
     );
   });
 
@@ -231,6 +231,73 @@ export class JobCardDetailPageComponent implements OnInit {
     return current.issues.every((i) => i.outcome === 'FIXED') ? 'COMPLETED' : 'UNRESOLVED';
   });
 
+  protected requiresQuoteOtp(): boolean {
+    const current = this.job();
+    if (!this.canTechQuote() || !current) {
+      return false;
+    }
+    if (this.quoteForm.controls.decision.value !== 'APPROVED') {
+      return false;
+    }
+    const isResumingUnchangedScope =
+      current.status === 'ON_SITE' &&
+      current.estimateApprovedAt !== null &&
+      this.quoteForm.controls.diagnosis.value.trim() === (current.diagnosis ?? '').trim() &&
+      Number(this.quoteForm.controls.estimatedCost.value) === Number(current.estimatedCost ?? -1);
+    return !isResumingUnchangedScope;
+  }
+
+  protected requiresCompletionOtp(): boolean {
+    const current = this.job();
+    return (
+      this.authService.isTechnician() &&
+      current !== null &&
+      current.status === 'IN_REPAIR' &&
+      this.pendingIssueCount() === 0 &&
+      this.predictedCloseStatus() === 'COMPLETED'
+    );
+  }
+
+  protected techStepState(step: 1 | 2 | 3 | 4 | 5 | 6): 'done' | 'active' | 'locked' {
+    const status = this.job()?.status;
+    if (!status) {
+      return 'locked';
+    }
+    switch (step) {
+      case 1:
+        return status === 'ACCEPTED'
+          ? 'active'
+          : status === 'ON_THE_WAY' || status === 'ON_SITE' || status === 'IN_REPAIR' || status === 'WAITING_FOR_PARTS'
+            ? 'done'
+            : 'locked';
+      case 2:
+        return status === 'ON_THE_WAY'
+          ? 'active'
+          : status === 'ON_SITE' || status === 'IN_REPAIR' || status === 'WAITING_FOR_PARTS'
+            ? 'done'
+            : 'locked';
+      case 3:
+        return status === 'ON_SITE'
+          ? 'active'
+          : status === 'IN_REPAIR' || status === 'WAITING_FOR_PARTS'
+            ? 'done'
+            : 'locked';
+      case 4:
+        return status === 'IN_REPAIR'
+          ? 'active'
+          : status === 'WAITING_FOR_PARTS'
+            ? 'done'
+            : 'locked';
+      case 5:
+        if (status !== 'IN_REPAIR') {
+          return 'locked';
+        }
+        return this.pendingIssueCount() > 0 ? 'active' : 'done';
+      case 6:
+        return status === 'IN_REPAIR' && this.pendingIssueCount() === 0 ? 'active' : 'locked';
+    }
+  }
+
   readonly statusNoteForm = this.fb.group({
     note: this.fb.control('', [Validators.maxLength(1000)]),
     internalOnly: this.fb.control(false),
@@ -240,6 +307,7 @@ export class JobCardDetailPageComponent implements OnInit {
     diagnosis: this.fb.control('', [Validators.required, Validators.maxLength(2000)]),
     estimatedCost: this.fb.control(0, [Validators.required, Validators.min(0)]),
     decision: this.fb.control<QuoteDecision>('APPROVED', [Validators.required]),
+    approvalOtp: this.fb.control('', [Validators.required, Validators.pattern(/^\d{6}$/)]),
   });
 
   readonly partForm = this.fb.group({
@@ -270,6 +338,15 @@ export class JobCardDetailPageComponent implements OnInit {
       Validators.maxLength(2000),
       noContactLeakValidator(),
     ]),
+    completionOtp: this.fb.control('', [Validators.required, Validators.pattern(/^\d{6}$/)]),
+  });
+
+  readonly earlyCloseForm = this.fb.group({
+    summary: this.fb.control('', [
+      Validators.required,
+      Validators.maxLength(2000),
+      noContactLeakValidator(),
+    ]),
   });
 
   ngOnInit(): void {
@@ -277,6 +354,12 @@ export class JobCardDetailPageComponent implements OnInit {
       this.pendingPartRequestKey = null;
       this.pendingRetryActive.set(false);
     });
+
+    this.quoteForm.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.syncQuoteOtpControl(this.canTechQuote());
+      });
 
     this.setupScheduleSlotStream();
 
@@ -309,7 +392,11 @@ export class JobCardDetailPageComponent implements OnInit {
   }
 
   onSparePartDropdownOpen(opened: boolean): void {
-    if (opened && !this.sparePartsLoading() && (this.spareParts().length === 0 || this.sparePartsError())) {
+    if (
+      opened &&
+      !this.sparePartsLoading() &&
+      (this.spareParts().length === 0 || this.sparePartsError())
+    ) {
       this.loadSpareParts();
     }
   }
@@ -338,6 +425,12 @@ export class JobCardDetailPageComponent implements OnInit {
   advanceStage(targetStatus: JobStatus): void {
     const current = this.job();
     if (!current || this.stageSubmitting()) {
+      return;
+    }
+    const validStepTransition =
+      (current.status === 'ACCEPTED' && targetStatus === 'ON_THE_WAY') ||
+      (current.status === 'ON_THE_WAY' && targetStatus === 'ON_SITE');
+    if (!validStepTransition) {
       return;
     }
     if (this.statusNoteForm.invalid) {
@@ -369,8 +462,7 @@ export class JobCardDetailPageComponent implements OnInit {
 
   submitQuote(): void {
     const current = this.job();
-    if (!current || this.quoteForm.invalid || this.quoteSubmitting()) {
-      this.quoteForm.markAllAsTouched();
+    if (!current || this.quoteSubmitting() || !this.canTechQuote()) {
       return;
     }
     const raw = this.quoteForm.getRawValue();
@@ -394,13 +486,19 @@ export class JobCardDetailPageComponent implements OnInit {
       this.notifications.info('This quote decision is already saved.');
       return;
     }
+    if (this.quoteForm.invalid) {
+      this.quoteForm.markAllAsTouched();
+      return;
+    }
 
+    const approvalOtp = raw.decision === 'APPROVED' ? raw.approvalOtp.trim() : undefined;
     this.quoteSubmitting.set(true);
     this.jobCardApi
       .recordQuote(current.id, {
         diagnosis: cleanDiagnosis,
         estimatedCost,
         decision: raw.decision,
+        ...(approvalOtp ? { approvalOtp } : {}),
         version: current.version,
       })
       .subscribe({
@@ -415,6 +513,9 @@ export class JobCardDetailPageComponent implements OnInit {
           } else {
             this.lastDeclinedRevision = null;
           }
+          this.quoteForm.controls.approvalOtp.setValue('', { emitEvent: false });
+          this.quoteForm.controls.approvalOtp.markAsPristine();
+          this.quoteForm.controls.approvalOtp.markAsUntouched();
           this.applyUpdatedJob(updated, { savedQuote: true });
           this.notifications.success(
             raw.decision === 'APPROVED'
@@ -431,8 +532,10 @@ export class JobCardDetailPageComponent implements OnInit {
 
   addPart(): void {
     const current = this.job();
-    if (!current || this.partSubmitting() || this.partForm.invalid) {
-      this.partForm.markAllAsTouched();
+    if (!current || current.status !== 'IN_REPAIR' || this.partSubmitting() || this.partForm.invalid) {
+      if (current?.status === 'IN_REPAIR') {
+        this.partForm.markAllAsTouched();
+      }
       return;
     }
     const raw = this.partForm.getRawValue();
@@ -478,8 +581,10 @@ export class JobCardDetailPageComponent implements OnInit {
 
   updateLaborCharge(): void {
     const current = this.job();
-    if (!current || this.laborSubmitting() || this.laborForm.invalid) {
-      this.laborForm.markAllAsTouched();
+    if (!current || current.status !== 'IN_REPAIR' || this.laborSubmitting() || this.laborForm.invalid) {
+      if (current?.status === 'IN_REPAIR') {
+        this.laborForm.markAllAsTouched();
+      }
       return;
     }
     const raw = this.laborForm.getRawValue();
@@ -508,7 +613,7 @@ export class JobCardDetailPageComponent implements OnInit {
 
   saveIssueOutcome(issue: JobDetailIssueDto): void {
     const current = this.job();
-    if (!current || this.savingIssueId() !== null) {
+    if (!current || current.status !== 'IN_REPAIR' || this.savingIssueId() !== null) {
       return;
     }
     const controls = this.getIssueControls(issue);
@@ -552,8 +657,15 @@ export class JobCardDetailPageComponent implements OnInit {
 
   moveToWaitingForParts(): void {
     const current = this.job();
-    if (!current || this.waitingPartsSubmitting() || this.waitingPartsForm.invalid) {
-      this.waitingPartsForm.markAllAsTouched();
+    if (
+      !current ||
+      current.status !== 'IN_REPAIR' ||
+      this.waitingPartsSubmitting() ||
+      this.waitingPartsForm.invalid
+    ) {
+      if (current?.status === 'IN_REPAIR') {
+        this.waitingPartsForm.markAllAsTouched();
+      }
       return;
     }
     const raw = this.waitingPartsForm.getRawValue();
@@ -644,23 +756,77 @@ export class JobCardDetailPageComponent implements OnInit {
 
   submitCloseJob(): void {
     const current = this.job();
-    if (!current || this.closeSubmitting() || this.closeForm.invalid) {
-      this.closeForm.markAllAsTouched();
+    if (!current || this.closeSubmitting()) {
       return;
     }
     if (current.status === 'IN_REPAIR' && this.pendingIssueCount() > 0) {
-      this.notifications.error('Record FIXED or UNRESOLVED for every reported problem before closing.');
+      this.notifications.error(
+        'Record FIXED or UNRESOLVED for every reported problem before closing.',
+      );
+      return;
+    }
+    if (current.status !== 'IN_REPAIR') {
+      this.notifications.error('Complete the active repair step before closing this job.');
+      return;
+    }
+    if (this.closeForm.invalid) {
+      this.closeForm.markAllAsTouched();
       return;
     }
 
     const summary = this.closeForm.controls.summary.value.trim();
+    const completionOtp = this.requiresCompletionOtp()
+      ? this.closeForm.controls.completionOtp.value.trim()
+      : undefined;
+    this.performCloseRequest(current, summary, true, completionOtp);
+  }
+
+  toggleEarlyClose(): void {
+    this.earlyCloseExpanded.update((open) => !open);
+  }
+
+  submitEarlyCloseJob(): void {
+    const current = this.job();
+    if (!current || this.closeSubmitting()) {
+      return;
+    }
+    const allowedEarly =
+      current.status === 'ON_THE_WAY' ||
+      current.status === 'ON_SITE' ||
+      current.status === 'WAITING_FOR_PARTS';
+    if (!allowedEarly) {
+      return;
+    }
+    if (this.earlyCloseForm.invalid) {
+      this.earlyCloseForm.markAllAsTouched();
+      return;
+    }
+    const summary = this.earlyCloseForm.controls.summary.value.trim();
+    this.performCloseRequest(current, summary, false);
+  }
+
+  private performCloseRequest(
+    current: JobDetailResponse,
+    summary: string,
+    normalClose: boolean,
+    completionOtp?: string,
+  ): void {
     this.closeSubmitting.set(true);
     this.jobCardApi
-      .close(current.id, { summary, version: current.version })
+      .close(current.id, {
+        summary,
+        ...(completionOtp ? { completionOtp } : {}),
+        version: current.version,
+      })
       .subscribe({
         next: (updated) => {
           this.closeSubmitting.set(false);
-          this.closeForm.reset({ summary: '' });
+          if (normalClose) {
+            this.closeForm.reset({ summary: '', completionOtp: '' });
+          } else {
+            this.earlyCloseForm.reset({ summary: '' });
+            this.earlyCloseExpanded.set(false);
+          }
           this.applyUpdatedJob(updated);
           this.notifications.success(
             updated.status === 'COMPLETED'
@@ -696,9 +862,12 @@ export class JobCardDetailPageComponent implements OnInit {
     };
 
     this.dialog
-      .open<ConfirmDialogComponent, ConfirmDialogData, ConfirmDialogResult>(ConfirmDialogComponent, {
-        data: dialogData,
-      })
+      .open<ConfirmDialogComponent, ConfirmDialogData, ConfirmDialogResult>(
+        ConfirmDialogComponent,
+        {
+          data: dialogData,
+        },
+      )
       .afterClosed()
       .subscribe((result) => {
         if (!result?.confirmed || !result.reason || this.adminActionSubmitting()) {
@@ -731,17 +900,20 @@ export class JobCardDetailPageComponent implements OnInit {
       return;
     }
     this.dialog
-      .open<ConfirmDialogComponent, ConfirmDialogData, ConfirmDialogResult>(ConfirmDialogComponent, {
-        data: {
-          title: `Cancel Job ${current.jobNumber}`,
-          message: 'Cancel this visit prior to first technician departure.',
-          confirmLabel: 'Cancel Job Card',
-          cancelLabel: 'Keep Open',
-          requireReason: true,
-          reasonLabel: 'Cancellation Reason',
-          destructive: true,
+      .open<ConfirmDialogComponent, ConfirmDialogData, ConfirmDialogResult>(
+        ConfirmDialogComponent,
+        {
+          data: {
+            title: `Cancel Job ${current.jobNumber}`,
+            message: 'Cancel this visit prior to first technician departure.',
+            confirmLabel: 'Cancel Job Card',
+            cancelLabel: 'Keep Open',
+            requireReason: true,
+            reasonLabel: 'Cancellation Reason',
+            destructive: true,
+          },
         },
-      })
+      )
       .afterClosed()
       .subscribe((result) => {
         if (!result?.confirmed || !result.reason || this.adminActionSubmitting()) {
@@ -811,15 +983,18 @@ export class JobCardDetailPageComponent implements OnInit {
       return;
     }
     this.dialog
-      .open<ConfirmDialogComponent, ConfirmDialogData, ConfirmDialogResult>(ConfirmDialogComponent, {
-        data: {
-          title: `Rotate Tracking Code for ${current.jobNumber}`,
-          message:
-            'Confirm customer identity before rotating. The previous tracking code will stop working immediately.',
-          confirmLabel: 'Rotate Code',
-          cancelLabel: 'Cancel',
+      .open<ConfirmDialogComponent, ConfirmDialogData, ConfirmDialogResult>(
+        ConfirmDialogComponent,
+        {
+          data: {
+            title: `Rotate Tracking Code for ${current.jobNumber}`,
+            message:
+              'Confirm customer identity before rotating. The previous tracking code will stop working immediately.',
+            confirmLabel: 'Rotate Code',
+            cancelLabel: 'Cancel',
+          },
         },
-      })
+      )
       .afterClosed()
       .subscribe((result) => {
         if (!result?.confirmed || this.adminActionSubmitting()) {
@@ -847,39 +1022,6 @@ export class JobCardDetailPageComponent implements OnInit {
     } catch {
       this.notifications.info('Copy the tracking code manually.');
     }
-  }
-
-  downloadInvoice(): void {
-    const current = this.job();
-    if (!current || this.downloadingInvoice()) {
-      return;
-    }
-    this.downloadingInvoice.set(true);
-    this.jobCardApi.downloadInvoice(current.id).subscribe({
-      next: (response) => {
-        this.downloadingInvoice.set(false);
-        const blob = response.body;
-        if (!blob) {
-          this.notifications.error('Empty PDF response received.');
-          return;
-        }
-        const disposition = response.headers.get('Content-Disposition') ?? '';
-        const match = /filename="?([^"]+)"?/i.exec(disposition);
-        const fileName = match?.[1] ?? `invoice-${current.jobNumber}.pdf`;
-
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = fileName;
-        anchor.click();
-        URL.revokeObjectURL(url);
-        this.notifications.success(`Downloaded ${fileName}.`);
-      },
-      error: () => {
-        this.downloadingInvoice.set(false);
-        // Error interceptor decodes Blob JSON errors cleanly
-      },
-    });
   }
 
   protected selectedPartLowStockWarning(partId: number | null): string | null {
@@ -910,11 +1052,13 @@ export class JobCardDetailPageComponent implements OnInit {
 
   private resetTransientJobState(): void {
     this.issueFormMap.clear();
-    this.quoteForm.reset({ diagnosis: '', estimatedCost: 0, decision: 'APPROVED' });
+    this.quoteForm.reset({ diagnosis: '', estimatedCost: 0, decision: 'APPROVED', approvalOtp: '' });
     this.partForm.reset({ sparePartId: null, quantityUsed: 1 });
     this.laborForm.reset({ laborCharge: 0, note: '', internalOnly: false });
     this.waitingPartsForm.reset({ note: '', internalOnly: false });
-    this.closeForm.reset({ summary: '' });
+    this.closeForm.reset({ summary: '', completionOtp: '' });
+    this.earlyCloseForm.reset({ summary: '' });
+    this.earlyCloseExpanded.set(false);
     this.statusNoteForm.reset({ note: '', internalOnly: false });
     this.rotatedTrackingCode.set(null);
     this.partActionError.set(null);
@@ -968,11 +1112,17 @@ export class JobCardDetailPageComponent implements OnInit {
       this.quoteForm.controls.diagnosis.setValue(detail.diagnosis);
       this.quoteForm.controls.diagnosis.markAsPristine();
     }
-    if (detail.estimatedCost !== null && (options?.savedQuote || this.quoteForm.controls.estimatedCost.pristine)) {
+    if (
+      detail.estimatedCost !== null &&
+      (options?.savedQuote || this.quoteForm.controls.estimatedCost.pristine)
+    ) {
       this.quoteForm.controls.estimatedCost.setValue(detail.estimatedCost);
       this.quoteForm.controls.estimatedCost.markAsPristine();
     }
-    if (detail.estimateDecision && (options?.savedQuote || this.quoteForm.controls.decision.pristine)) {
+    if (
+      detail.estimateDecision &&
+      (options?.savedQuote || this.quoteForm.controls.decision.pristine)
+    ) {
       this.quoteForm.controls.decision.setValue(detail.estimateDecision);
       this.quoteForm.controls.decision.markAsPristine();
     }
@@ -1003,15 +1153,93 @@ export class JobCardDetailPageComponent implements OnInit {
       this.loadSpareParts();
     }
     if (
-      (this.authService.isTechnician() &&
-        (detail.status === 'WAITING_FOR_PARTS' ||
-          (detail.status === 'ACCEPTED' && detail.firstDepartedAt !== null))) ||
+      this.canTechRevisit() ||
       (this.authService.isAdmin() && detail.status === 'OPEN')
     ) {
       if (this.availableSlots().length === 0 && !this.slotsLoading()) {
         this.loadSlots(this.scheduleForm.controls.visitDate.value);
       }
     }
+    this.syncWorkflowFormLocks(detail);
+  }
+
+  private syncWorkflowFormLocks(detail: JobDetailResponse): void {
+    const isTech = this.authService.isTechnician();
+    const s = detail.status;
+    const toggle = (ctrl: AbstractControl, enabled: boolean) => {
+      if (enabled && ctrl.disabled) {
+        ctrl.enable({ emitEvent: false });
+      } else if (!enabled && ctrl.enabled) {
+        ctrl.disable({ emitEvent: false });
+      }
+    };
+
+    toggle(this.statusNoteForm, isTech && (s === 'ACCEPTED' || s === 'ON_THE_WAY'));
+
+    const quoteActive = isTech && (s === 'ON_SITE' || s === 'IN_REPAIR');
+    toggle(this.quoteForm, quoteActive);
+    this.syncQuoteOtpControl(quoteActive);
+
+    const repairActive = isTech && s === 'IN_REPAIR';
+    toggle(this.partForm, repairActive);
+    toggle(this.laborForm, repairActive);
+    toggle(this.waitingPartsForm, repairActive);
+    for (const pair of this.issueFormMap.values()) {
+      toggle(pair.outcome, repairActive);
+      toggle(pair.resolution, repairActive);
+    }
+
+    const allIssuesSaved = detail.issues.every((i) => i.outcome !== 'PENDING');
+    const closeUnlocked = repairActive && allIssuesSaved;
+    toggle(this.closeForm, closeUnlocked);
+    const completionOtpCtrl = this.closeForm.controls.completionOtp;
+    const allFixed = detail.issues.every((i) => i.outcome === 'FIXED');
+    if (closeUnlocked && allFixed) {
+      if (completionOtpCtrl.disabled) {
+        completionOtpCtrl.enable({ emitEvent: false });
+      }
+      completionOtpCtrl.setValidators([Validators.required, Validators.pattern(/^\d{6}$/)]);
+    } else {
+      completionOtpCtrl.clearValidators();
+      completionOtpCtrl.setValue('', { emitEvent: false });
+      completionOtpCtrl.markAsPristine();
+      completionOtpCtrl.markAsUntouched();
+      if (completionOtpCtrl.enabled) {
+        completionOtpCtrl.disable({ emitEvent: false });
+      }
+    }
+    completionOtpCtrl.updateValueAndValidity({ emitEvent: false });
+
+    toggle(
+      this.earlyCloseForm,
+      isTech && (s === 'ON_THE_WAY' || s === 'ON_SITE' || s === 'WAITING_FOR_PARTS'),
+    );
+    if (s === 'ON_SITE' && detail.estimateDecision === 'DECLINED') {
+      this.earlyCloseExpanded.set(true);
+    }
+
+    const canSchedule = this.canTechRevisit() || (this.authService.isAdmin() && s === 'OPEN');
+    toggle(this.scheduleForm, canSchedule);
+  }
+
+  private syncQuoteOtpControl(quoteActive: boolean): void {
+    const otpControl = this.quoteForm.controls.approvalOtp;
+    const needsOtp = quoteActive && this.requiresQuoteOtp();
+    if (needsOtp) {
+      if (otpControl.disabled) {
+        otpControl.enable({ emitEvent: false });
+      }
+      otpControl.setValidators([Validators.required, Validators.pattern(/^\d{6}$/)]);
+    } else {
+      otpControl.clearValidators();
+      otpControl.setValue('', { emitEvent: false });
+      otpControl.markAsPristine();
+      otpControl.markAsUntouched();
+      if (otpControl.enabled) {
+        otpControl.disable({ emitEvent: false });
+      }
+    }
+    otpControl.updateValueAndValidity({ emitEvent: false });
   }
 
   private loadSpareParts(): void {
@@ -1059,14 +1287,17 @@ export class JobCardDetailPageComponent implements OnInit {
         }
         const matchingDaySlots = slots.filter(
           (slot) =>
-            shopDateIsoString(new Date(slot.visitStart), slot.timeZone || 'Asia/Kolkata') === dateIso,
+            shopDateIsoString(new Date(slot.visitStart), slot.timeZone || 'Asia/Kolkata') ===
+            dateIso,
         );
         this.slotsLoading.set(false);
         this.slotsForDateIso.set(dateIso);
         this.availableSlots.set(matchingDaySlots);
         if (
           matchingDaySlots.length > 0 &&
-          !matchingDaySlots.some((s) => s.visitStart === this.scheduleForm.controls.visitStart.value)
+          !matchingDaySlots.some(
+            (s) => s.visitStart === this.scheduleForm.controls.visitStart.value,
+          )
         ) {
           this.scheduleForm.controls.visitStart.setValue(matchingDaySlots[0].visitStart);
         }

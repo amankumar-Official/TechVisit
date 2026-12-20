@@ -1,0 +1,154 @@
+<div class="title">
+  <strong>Problem photos <span>(optional)</span></strong
+  ><small>{{ images().length }} / 3</small>
+</div>
+<div
+  class="zone"
+  [class.over]="drag()"
+  (dragover)="$event.preventDefault(); drag.set(true)"
+  (dragleave)="drag.set(false)"
+  (drop)="drop($event)"
+>
+  <input
+    #files
+    type="file"
+    hidden
+    [accept]="types"
+    multiple
+    aria-label="Choose device problem photos"
+    (change)="read(files)"
+  />
+  <input
+    #camera
+    type="file"
+    hidden
+    [accept]="types"
+    capture="environment"
+    aria-label="Capture device problem photo"
+    (change)="read(camera)"
+  />
+  <input
+    #replace
+    type="file"
+    hidden
+    [accept]="types"
+    aria-label="Replace device problem photo"
+    (change)="read(replace, replaceIndex)"
+  />
+  @if (images().length) {
+    <div class="tiles">
+      @for (image of images(); track image.url; let index = $index) {
+        <div class="tile">
+          <button
+            class="preview"
+            type="button"
+            (click)="viewer.open(image.url)"
+            [attr.aria-label]="'Enlarge photo ' + (index + 1)"
+          >
+            <img [src]="image.url" alt="" (error)="invalid(image.url)" />
+          </button>
+          <div class="tools">
+            <button
+              type="button"
+              [attr.aria-label]="'Replace photo ' + (index + 1)"
+              (click)="replaceIndex = index; replace.click()"
+            >
+              <mat-icon>swap_horiz</mat-icon>
+            </button>
+            <button
+              type="button"
+              [attr.aria-label]="'Remove photo ' + (index + 1)"
+              (click)="remove(index)"
+            >
+              <mat-icon>delete_outline</mat-icon>
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+  }
+  @if (images().length < 3) {
+    <div class="actions">
+      <button type="button" (click)="files.click()">
+        <mat-icon>add_photo_alternate</mat-icon>Choose photos
+      </button>
+      <button
+        type="button"
+        class="camera"
+        data-testid="open-camera-btn"
+        [disabled]="cameraBusy()"
+        (click)="openCamera()"
+      >
+        <mat-icon>photo_camera</mat-icon>{{ cameraBusy() ? 'Starting camera…' : 'Camera' }}
+      </button>
+    </div>
+    <small>Drop images here · JPG, PNG or WebP · 5 MB each</small>
+  }
+</div>
+<p>Technicians can see these photos before accepting your request. Include only the device.</p>
+@if (message()) {
+  <p role="alert">{{ message() }}</p>
+}
+<dialog
+  #cameraDialog
+  class="camera-dialog"
+  aria-labelledby="camera-dialog-title"
+  (cancel)="$event.preventDefault(); closeCamera()"
+>
+  <div class="camera-dialog__head">
+    <h3 id="camera-dialog-title">Take Device Photo</h3>
+    <button
+      type="button"
+      class="camera-close"
+      aria-label="Close camera"
+      (click)="closeCamera()"
+    >
+      <mat-icon aria-hidden="true">close</mat-icon>
+    </button>
+  </div>
+
+  @if (cameraError()) {
+    <p class="camera-error" role="alert">{{ cameraError() }}</p>
+  }
+
+  <div class="camera-stage">
+    @if (capturedUrl(); as snapshotUrl) {
+      <img [src]="snapshotUrl" alt="Captured device photo preview" class="camera-preview" />
+    } @else {
+      <video #cameraVideo autoplay playsinline muted class="camera-video"></video>
+    }
+  </div>
+
+  <div class="camera-controls">
+    @if (capturedUrl()) {
+      <button type="button" class="camera" (click)="retake()" data-testid="camera-retake-btn">
+        <mat-icon aria-hidden="true">refresh</mat-icon>Retake
+      </button>
+      <button
+        type="button"
+        class="capture-primary"
+        (click)="useCapturedPhoto()"
+        data-testid="camera-use-btn"
+      >
+        <mat-icon aria-hidden="true">check_circle</mat-icon>Use Photo
+      </button>
+    } @else {
+      @if (multipleCameras()) {
+        <button type="button" class="camera" (click)="switchCamera()" [disabled]="cameraBusy()">
+          <mat-icon aria-hidden="true">cameraswitch</mat-icon>Switch
+        </button>
+      }
+      <button
+        type="button"
+        class="capture-primary"
+        (click)="captureFrame()"
+        data-testid="camera-capture-btn"
+        [disabled]="cameraBusy() || !cameraOpen()"
+      >
+        <mat-icon aria-hidden="true">camera_alt</mat-icon>Capture Photo
+      </button>
+      <button type="button" class="camera" (click)="closeCamera()">Cancel</button>
+    }
+  </div>
+</dialog>
+<app-photo-viewer #viewer />

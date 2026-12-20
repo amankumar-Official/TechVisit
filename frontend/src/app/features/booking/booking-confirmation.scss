@@ -1,0 +1,78 @@
+.tv-confirmation-card {
+  max-width: 720px;
+  margin: 12px auto;
+}
+
+.tv-success-icon {
+  color: #166534;
+}
+
+.tv-confirmation-body {
+  gap: 16px;
+  padding-top: 14px;
+}
+
+.tv-credential-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+}
+
+.tv-credential-box {
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+}
+
+.tv-credential-box--secret {
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+
+.tv-credential-label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #475569;
+  margin-bottom: 4px;
+}
+
+.tv-credential-value {
+  font-family: monospace;
+  font-size: 1.12rem;
+  color: #0f172a;
+  word-break: break-all;
+}
+
+.tv-confirmation-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.tv-meta-label {
+  display: block;
+  font-size: 0.78rem;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+
+.tv-meta-text {
+  margin: 0;
+  font-weight: 500;
+}
+
+.tv-secret-warning {
+  gap: 8px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  margin: 0;
+}
+
+.tv-confirmation-actions {
+  gap: 10px;
+  padding: 8px 16px 16px;
+}

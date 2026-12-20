@@ -1,3 +1,12 @@
+.tv-inventory-page {
+  max-width: 100%;
+}
+
+.tv-inventory-page > mat-card {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .tv-inv-header {
   display: flex;
   justify-content: space-between;
@@ -20,6 +29,7 @@
 
 .tv-inv-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
@@ -28,7 +38,9 @@
 }
 
 .tv-table-scroll {
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .tv-inv-table {
@@ -58,6 +70,7 @@
 
 .tv-row-btns {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 

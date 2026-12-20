@@ -46,28 +46,30 @@
     </mat-card>
   } @else {
     <header class="tv-header">
-      <h1>New Phone / Desk Booking</h1>
-      <p>Register a customer repair request on behalf of a phone caller.</p>
+      <h1>Book a Visit for a Customer</h1>
+      <p>Create a repair booking when a customer calls on the telephone or visits your desk.</p>
     </header>
 
     <div class="tv-queue-notice" role="note">
       <mat-icon aria-hidden="true">info</mat-icon>
       <span>
-        <strong>Self-Assignment Queue Rule:</strong> Phone bookings enter the <strong>OPEN</strong> queue
-        unassigned. A technician must explicitly accept the request before the slot is confirmed.
+        <strong>How Technician Assignment Works:</strong> Requests saved here enter the
+        <strong>Open Requests</strong> list unassigned. Any available technician can accept the
+        job to confirm the visit slot.
       </span>
     </div>
 
     <form [formGroup]="form" (ngSubmit)="submitPhoneBooking()" class="tv-form" novalidate>
       <mat-card appearance="outlined">
         <mat-card-header>
-          <mat-card-title>1. Customer Lookup &amp; Private Contact</mat-card-title>
+          <mat-card-title>1. Find Customer &amp; Visit Address</mat-card-title>
         </mat-card-header>
         <mat-card-content class="tv-card-body">
           <div class="tv-lookup-row">
             <mat-form-field appearance="outline">
-              <mat-label>Customer Mobile Number</mat-label>
+              <mat-label>Customer Mobile Number (10 digits)</mat-label>
               <input matInput formControlName="phone" placeholder="9876543210" maxlength="20" />
+              <mat-hint>Click Lookup Customer to reuse a previous customer's details</mat-hint>
               @if (form.controls.phone.hasError('required')) {
                 <mat-error>Phone number is required.</mat-error>
               } @else if (form.controls.phone.hasError('invalidIndianPhone')) {
@@ -161,7 +163,7 @@
 
       <mat-card appearance="outlined">
         <mat-card-header>
-          <mat-card-title>2. Device, Issues &amp; Billing Options</mat-card-title>
+          <mat-card-title>2. Device, Problems &amp; Optional Advance</mat-card-title>
         </mat-card-header>
         <mat-card-content class="tv-card-body">
           <div class="tv-three-col">
@@ -293,7 +295,7 @@
       <div class="tv-submit-row">
         <button mat-flat-button color="primary" type="submit" [disabled]="submitting() || slotsLoading()">
           <mat-icon aria-hidden="true">save</mat-icon>
-          <span>{{ submitting() ? 'Creating Booking...' : 'Create Open Job Card' }}</span>
+          <span>{{ submitting() ? 'Creating Booking...' : 'Create Repair Request' }}</span>
         </button>
       </div>
     </form>

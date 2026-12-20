@@ -2,14 +2,15 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
-import { of, Subject } from 'rxjs';
+import { ActivatedRoute, convertToParamMap, ParamMap, provideRouter, Router } from '@angular/router';
+import { Observable, of, Subject } from 'rxjs';
 import { AuthService, PublicBookingApiService } from '../../core/services';
 import { SlotOptionDto } from '../../core/models';
 import { LoginPageComponent } from '../auth/login-page.component';
 import { AdminCreateJobPageComponent } from '../job-cards/admin-create-job-page.component';
 import { JobCardDetailPageComponent } from '../job-cards/job-card-detail-page.component';
 import { DashboardPageComponent } from './dashboard-page.component';
+import { TechnicianProfilePageComponent } from './technician-profile-page.component';
 
 describe('Staff Login, Admin Dashboard, Phone Intake & Technician Controls', () => {
   let httpMock: HttpTestingController;
@@ -20,12 +21,14 @@ describe('Staff Login, Admin Dashboard, Phone Intake & Technician Controls', () 
       imports: [
         LoginPageComponent,
         DashboardPageComponent,
+        TechnicianProfilePageComponent,
         JobCardDetailPageComponent,
         AdminCreateJobPageComponent,
       ],
       providers: [
         provideRouter([
           { path: 'dashboard', children: [] },
+          { path: 'technicians/:id', children: [] },
           { path: 'workbench', children: [] },
           { path: 'my-requests', children: [] },
           { path: 'book', children: [] },
@@ -92,17 +95,23 @@ describe('Staff Login, Admin Dashboard, Phone Intake & Technician Controls', () 
     expect(compiled.querySelector('mat-tab-group')).toBeNull();
     (compiled.querySelector('[data-testid="switch-to-register-btn"]') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(compiled.textContent).toContain('Create Customer Account');
+    expect(compiled.textContent).toContain('Create your account');
 
-    component.registerForm.setValue({
+    component.registerForm.patchValue({
       fullName: 'Vikram Patel',
       phone: '9123456789',
       email: 'vikram@example.test',
       password: 'password123',
       confirmPassword: 'password123',
-      verificationJobNumber: '',
       verificationTrackingCode: '',
     });
+    component.onSendRegistrationOtp();
+    httpMock.expectOne('/api/auth/register/email-otp').flush({
+      email: 'vikram@example.test',
+      otpToken: 'signed-vikram-otp-token',
+      expiresAt: '2026-12-20T10:10:00Z',
+    });
+    component.registerForm.controls.emailOtp.setValue('739104');
     component.onRegisterSubmit();
     httpMock.expectOne('/api/auth/register').flush({
       email: 'vikram@example.test',
@@ -110,7 +119,7 @@ describe('Staff Login, Admin Dashboard, Phone Intake & Technician Controls', () 
       role: 'CUSTOMER',
     });
     fixture.detectChanges();
-    expect(compiled.textContent).toContain('Welcome to TechVisit');
+    expect(compiled.textContent).toContain('Welcome back');
     expect(component.loginForm.controls.email.value).toBe('vikram@example.test');
     expect(TestBed.inject(AuthService).isAuthenticated()).toBe(false);
   });
@@ -179,7 +188,8 @@ describe('Staff Login, Admin Dashboard, Phone Intake & Technician Controls', () 
     await fixture.whenStable();
     fixture.detectChanges();
     const compiledText = (fixture.nativeElement as HTMLElement).textContent ?? '';
-    expect(compiledText).toContain('Ananya Sharma');
+    expect(compiledText).toContain('ThinkPad X1');
+    expect(compiledText).not.toContain('Customer & Visit Address');
 
     component.releaseToQueue();
     const releaseReq = httpMock.expectOne('/api/job-cards/15/release');
@@ -255,7 +265,15 @@ describe('Staff Login, Admin Dashboard, Phone Intake & Technician Controls', () 
 
     await fixture.whenStable();
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Rohan Verma');
+    const dashEl = fixture.nativeElement as HTMLElement;
+    expect(dashEl.textContent).toContain('Rohan Verma');
+    expect(dashEl.textContent).not.toContain('Overdue Unclaimed');
+    expect(dashEl.textContent).not.toContain('Review unclaimed jobs');
+    expect(dashEl.querySelector('app-review-moderation')).toBeNull();
+    expect(dashEl.querySelector('[data-testid="view-tech-profile-btn"]')).toBeNull();
+    expect(
+      dashEl.querySelector('[data-testid="tech-profile-name-link"]')?.getAttribute('href'),
+    ).toBe('/technicians/2');
 
     component.toggleTechnicianActive({ id: 2, fullName: 'Rohan Verma', specialty: 'Laptops', active: true });
     const patchReq = httpMock.expectOne('/api/users/technicians/2/active');
@@ -264,6 +282,77 @@ describe('Staff Login, Admin Dashboard, Phone Intake & Technician Controls', () 
     httpMock.expectOne('/api/users/technicians').flush([
       { id: 2, fullName: 'Rohan Verma', specialty: 'Laptops', active: false },
     ]);
+  });
+
+  it('loads individual technician profile and customer reviews for ADMIN on /technicians/:id', async () => {
+    const activatedRoute = TestBed.inject(ActivatedRoute) as unknown as {
+      paramMap: Observable<ParamMap>;
+    };
+    const originalParamMap = activatedRoute.paramMap;
+    activatedRoute.paramMap = of(convertToParamMap({ id: '2' }));
+
+    const fixture = TestBed.createComponent(TechnicianProfilePageComponent);
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/users/technicians/2/profile').flush({
+      id: 2,
+      fullName: 'Rohan Verma',
+      email: 'rohan@techvisit.test',
+      specialty: 'Laptops',
+      staffReference: 'TV-TECH-0002',
+      active: true,
+      createdAt: '2026-12-01T09:00:00Z',
+      rating: { average: 5.0, count: 1 },
+      ratingBreakdown: [
+        { stars: 5, count: 1 },
+        { stars: 4, count: 0 },
+        { stars: 3, count: 0 },
+        { stars: 2, count: 0 },
+        { stars: 1, count: 0 },
+      ],
+      activeVisitsCount: 1,
+      completedJobsCount: 3,
+      unresolvedJobsCount: 0,
+      reviews: [
+        {
+          id: 9,
+          jobId: 101,
+          jobNumber: 'TV-2026-0001',
+          deviceType: 'LAPTOP',
+          deviceBrandModel: 'ThinkPad X1',
+          customerName: 'Customer1',
+          rating: 5,
+          comment: 'Very fast diagnosis and neat work.',
+          helpfulCount: 2,
+          notHelpfulCount: 0,
+          updatedAt: '2026-12-19T12:00:00Z',
+        },
+      ],
+      recentJobs: [
+        {
+          id: 101,
+          jobNumber: 'TV-2026-0001',
+          deviceType: 'LAPTOP',
+          deviceBrandModel: 'ThinkPad X1',
+          status: 'COMPLETED',
+          visitStart: '2026-12-19T08:30:00Z',
+          visitEnd: '2026-12-19T10:30:00Z',
+          totalCost: 1180,
+        },
+      ],
+    });
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Rohan Verma');
+    expect(el.textContent).toContain('TV-TECH-0002');
+    expect(el.textContent).toContain('rohan@techvisit.test');
+    expect(el.textContent).toContain('Customer1');
+    expect(el.textContent).toContain('Very fast diagnosis and neat work.');
+    expect(el.textContent).toContain('TV-2026-0001');
+    activatedRoute.paramMap = originalParamMap;
   });
 
   it('looks up customer by phone and creates OPEN phone booking on /job-cards/new', async () => {

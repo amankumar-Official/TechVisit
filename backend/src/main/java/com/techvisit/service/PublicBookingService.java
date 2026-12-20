@@ -6,6 +6,7 @@ import com.techvisit.dto.publicapi.CancelBookingRequest;
 import com.techvisit.dto.publicapi.CreatePublicBookingRequest;
 import com.techvisit.dto.publicapi.PublicTrackResponse;
 import com.techvisit.dto.publicapi.SlotOptionDto;
+import com.techvisit.dto.review.ReviewDtos.Score;
 import com.techvisit.entity.Customer;
 import com.techvisit.entity.JobCard;
 import com.techvisit.entity.JobCardPart;
@@ -25,6 +26,7 @@ import com.techvisit.repository.JobCardRepository;
 import com.techvisit.repository.JobStatusHistoryRepository;
 import com.techvisit.repository.UserRepository;
 import com.techvisit.security.TechVisitUserPrincipal;
+import com.techvisit.security.TrackingCodeCipher;
 import com.techvisit.util.PhoneNormalizer;
 import com.techvisit.util.SensitiveTextValidator;
 import com.techvisit.util.ShopWindowUtils;
@@ -52,8 +54,10 @@ public class PublicBookingService {
     private final JobCardPartRepository jobCardPartRepository;
     private final JobStatusHistoryRepository historyRepository;
     private final JobMapper jobMapper;
+    private final ReviewService reviews;
     private final ShopCapacityService shopCapacityService;
     private final TechVisitProperties properties;
+    private final TrackingCodeCipher trackingCodeCipher;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -69,6 +73,11 @@ public class PublicBookingService {
             CreatePublicBookingRequest request,
             TechVisitUserPrincipal caller
     ) {
+        return createPublicBooking(request, caller, Map.of());
+    }
+
+    public BookingCreatedResponse createPublicBooking(CreatePublicBookingRequest request,
+            TechVisitUserPrincipal caller, Map<Integer, List<String>> photos) {
         if (caller == null || caller.getRole() != Role.CUSTOMER) {
             throw new ForbiddenException("Customer login is required to submit a repair request.");
         }
@@ -105,7 +114,7 @@ public class PublicBookingService {
                         ActorType.CUSTOMER,
                         customerActor,
                         customer.getId()
-                )
+                ), photos
         );
         return new BookingCreatedResponse(
                 result.jobNumber(),
@@ -119,7 +128,7 @@ public class PublicBookingService {
     @Transactional(readOnly = true)
     public PublicTrackResponse trackBooking(String jobNumber, String trackingCode) {
         JobCard job = findVerifiedJobForTracking(jobNumber, trackingCode);
-        return loadPublicTrackResponse(job);
+        return loadPublicTrackResponse(job, false);
     }
 
     @Transactional
@@ -148,6 +157,8 @@ public class PublicBookingService {
 
         Instant now = Instant.now(clock);
         locked.setStatus(JobStatus.CANCELLED);
+        locked.setQuoteOtpHash(null);
+        locked.setQuoteOtpEncrypted(null);
         locked.setUpdatedAt(now);
         jobCardRepository.saveAndFlush(locked);
 
@@ -162,7 +173,7 @@ public class PublicBookingService {
         cancelledEvent.setChangedAt(now);
         historyRepository.save(cancelledEvent);
 
-        return loadPublicTrackResponse(locked);
+        return loadPublicTrackResponse(locked, actorUser != null);
     }
 
     private JobCard findVerifiedJobForTracking(String jobNumber, String trackingCode) {
@@ -177,10 +188,23 @@ public class PublicBookingService {
         return job;
     }
 
-    PublicTrackResponse loadPublicTrackResponse(JobCard job) {
+    PublicTrackResponse loadPublicTrackResponse(JobCard job, boolean owner) {
         List<JobCardPart> parts = jobCardPartRepository.findByJobCardIdOrderByAddedAtAscIdAsc(job.getId());
         List<JobStatusHistory> publicHistory = historyRepository
                 .findByJobCardIdAndInternalOnlyFalseOrderByChangedAtAscIdAsc(job.getId());
-        return jobMapper.toPublicTrackDto(job, parts, publicHistory);
+        var tech = job.getTechnician();
+        Score rating = tech == null ? Score.EMPTY
+                : reviews.scores(List.of(tech.getId())).getOrDefault(tech.getId(), Score.EMPTY);
+        var review = owner ? reviews.forJobs(List.of(job.getId())).get(job.getId()) : null;
+        String ownerTrackingCode = owner ? trackingCodeCipher.decrypt(job.getTrackingCodeEncrypted()) : null;
+        String quoteApprovalOtp = resolveActiveQuoteOtp(job);
+        return jobMapper.toPublicTrackDto(job, parts, publicHistory, rating, owner, review, ownerTrackingCode, quoteApprovalOtp);
+    }
+
+    String resolveActiveQuoteOtp(JobCard job) {
+        if (job.getStatus() != JobStatus.ON_SITE && job.getStatus() != JobStatus.IN_REPAIR) {
+            return null;
+        }
+        return trackingCodeCipher.decrypt(job.getQuoteOtpEncrypted());
     }
 }

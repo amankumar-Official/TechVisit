@@ -38,7 +38,7 @@ public class PublicBookingController {
         return ResponseEntity.ok(publicBookingService.getAvailableSlots(date));
     }
 
-    @PostMapping("/requests")
+    @PostMapping(value = "/requests", consumes = "application/json")
     public ResponseEntity<BookingCreatedResponse> createPublicBooking(
             @Valid @RequestBody CreatePublicBookingRequest request
     ) {

@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.io.Serializable;
+import java.util.List;
 
 /**
  * Typed JSON element stored inside {@code job_cards.reported_issues}.
@@ -20,8 +21,18 @@ public record ReportedIssue(
         @NotBlank @Size(max = 500) String symptom,
         @Size(max = 1000) String privateDetails,
         @NotNull IssueOutcome outcome,
-        @Size(max = 1000) String resolution
+        @Size(max = 1000) String resolution,
+        @Size(max = 3) List<String> photoIds
 ) implements Serializable {
+
+    public ReportedIssue {
+        photoIds = photoIds == null ? List.of() : List.copyOf(photoIds);
+    }
+
+    public ReportedIssue(String issueId, IssueCategory category, String symptom, String privateDetails,
+                         IssueOutcome outcome, String resolution) {
+        this(issueId, category, symptom, privateDetails, outcome, resolution, List.of());
+    }
 
     public ReportedIssue withOutcome(IssueOutcome updatedOutcome, String updatedResolution) {
         return new ReportedIssue(
@@ -30,7 +41,8 @@ public record ReportedIssue(
                 this.symptom,
                 this.privateDetails,
                 updatedOutcome,
-                updatedResolution
+                updatedResolution,
+                this.photoIds
         );
     }
 }

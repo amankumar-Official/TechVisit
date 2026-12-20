@@ -1,13 +1,34 @@
 <section class="tv-page-container tv-login-wrapper">
   <mat-card appearance="outlined" class="tv-login-card">
     <div class="tv-login-header">
-      <mat-icon class="tv-brand-avatar" aria-hidden="true">build_circle</mat-icon>
+      <img src="/images/mark.svg" width="40" height="44" alt="" />
       <h1 class="tv-login-title">
-        {{ isRegisterMode() ? 'Create Customer Account' : 'Welcome to TechVisit' }}
+        {{ isRegisterMode() ? 'Create your account' : 'Welcome back' }}
       </h1>
     </div>
 
     <mat-card-content>
+      @if (selection; as chosen) {
+        <div class="chosen">
+          <img [src]="chosen.device.image" alt="" width="84" height="62" />
+          <div>
+            <strong>{{ chosen.device.label }} repair</strong>
+            <p>{{ problemLabels || 'Add the details when you book' }}</p>
+          </div>
+          <a routerLink="/" fragment="devices">Change</a>
+        </div>
+        <p class="subtitle">
+          {{ isRegisterMode() ? 'Create an account' : 'Sign in' }} to choose your visit time.
+        </p>
+      } @else {
+        <p class="subtitle">
+          {{
+            isRegisterMode()
+              ? 'Book home visits and follow your repairs.'
+              : 'Sign in to your TechVisit account.'
+          }}
+        </p>
+      }
       @if (!isRegisterMode()) {
         <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="tv-login-form" novalidate>
           @if (loginError(); as errMsg) {
@@ -110,36 +131,85 @@
           </mat-form-field>
 
           <mat-form-field appearance="outline">
-            <mat-label>Mobile Number (India)</mat-label>
+            <mat-label>Mobile Number (10 digits)</mat-label>
             <input
               matInput
               formControlName="phone"
-              placeholder="9876543210 or +91 98765-43210"
-              maxlength="20"
-              autocomplete="tel"
+              placeholder="9876543210"
+              maxlength="10"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              autocomplete="tel-national"
+              (input)="onRegisterPhoneInput($event)"
             />
-            <mat-hint>Used for your repair booking profile</mat-hint>
             @if (registerForm.controls.phone.hasError('required')) {
-              <mat-error>Mobile number is required.</mat-error>
-            } @else if (registerForm.controls.phone.hasError('invalidIndianPhone')) {
-              <mat-error>Enter a valid 10-digit Indian mobile number.</mat-error>
+              <mat-error>10-digit mobile number is required.</mat-error>
+            } @else if (
+              registerForm.controls.phone.hasError('invalidTenDigitPhone') ||
+              registerForm.controls.phone.hasError('minlength')
+            ) {
+              <mat-error>Enter a valid 10-digit Indian mobile number starting with 6–9.</mat-error>
             }
           </mat-form-field>
 
+          <div class="tv-email-otp-row">
+            <mat-form-field appearance="outline">
+              <mat-label>Email Address</mat-label>
+              <input
+                matInput
+                type="email"
+                formControlName="email"
+                placeholder="you@example.com"
+                maxlength="180"
+                autocomplete="email"
+              />
+              @if (registerForm.controls.email.hasError('required')) {
+                <mat-error>Email address is required.</mat-error>
+              } @else if (registerForm.controls.email.hasError('email')) {
+                <mat-error>Enter a valid email address.</mat-error>
+              }
+            </mat-form-field>
+
+            <button
+              mat-stroked-button
+              color="primary"
+              type="button"
+              class="tv-send-otp-btn"
+              data-testid="send-email-otp-btn"
+              [disabled]="otpSending()"
+              (click)="onSendRegistrationOtp()"
+            >
+              {{
+                otpSending()
+                  ? 'Sending...'
+                  : otpSentToEmail()
+                    ? 'Resend OTP'
+                    : 'Send OTP'
+              }}
+            </button>
+          </div>
+
+          @if (otpSentToEmail(); as sentEmail) {
+            <p class="tv-otp-sent-note" data-testid="otp-sent-banner" role="status">
+              6-digit verification OTP sent to <strong>{{ sentEmail }}</strong>. Enter it below.
+            </p>
+          }
+
           <mat-form-field appearance="outline">
-            <mat-label>Email Address</mat-label>
+            <mat-label>Email Verification OTP (6 digits)</mat-label>
             <input
               matInput
-              type="email"
-              formControlName="email"
-              placeholder="you@example.com"
-              maxlength="180"
-              autocomplete="email"
+              formControlName="emailOtp"
+              data-testid="register-email-otp-input"
+              maxlength="6"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              placeholder="Enter 6-digit OTP from email"
             />
-            @if (registerForm.controls.email.hasError('required')) {
-              <mat-error>Email address is required.</mat-error>
-            } @else if (registerForm.controls.email.hasError('email')) {
-              <mat-error>Enter a valid email address.</mat-error>
+            @if (registerForm.controls.emailOtp.hasError('required')) {
+              <mat-error>Enter the 6-digit OTP sent to your email.</mat-error>
+            } @else if (registerForm.controls.emailOtp.hasError('pattern')) {
+              <mat-error>Email OTP must be exactly 6 numeric digits.</mat-error>
             }
           </mat-form-field>
 
@@ -189,25 +259,18 @@
             <p class="tv-inline-mismatch" role="alert">Passwords do not match.</p>
           }
 
-          <mat-form-field appearance="outline">
-            <mat-label>Previous Walk-In Job Number (Optional)</mat-label>
-            <input
-              matInput
-              formControlName="verificationJobNumber"
-              placeholder="e.g. TV-2026-0001 (only if linking a desk booking)"
-              maxlength="25"
-            />
-          </mat-form-field>
-
-          <mat-form-field appearance="outline">
-            <mat-label>Previous Walk-In Tracking Code (Optional)</mat-label>
-            <input
-              matInput
-              formControlName="verificationTrackingCode"
-              placeholder="Required with Job Number if your mobile has a prior desk booking"
-              maxlength="100"
-            />
-          </mat-form-field>
+          <details class="previous">
+            <summary>Link an earlier desk booking (optional)</summary>
+            <mat-form-field appearance="outline">
+              <mat-label>Tracking code</mat-label>
+              <input
+                matInput
+                formControlName="verificationTrackingCode"
+                placeholder="From your booking slip"
+                maxlength="100"
+              />
+            </mat-form-field>
+          </details>
 
           <button
             mat-flat-button
@@ -234,11 +297,6 @@
           </p>
         </form>
       }
-
-      <div class="tv-track-footer">
-        <span>Have a booking reference slip from our desk?</span>
-        <a mat-button routerLink="/track">Track by Reference &amp; Code</a>
-      </div>
     </mat-card-content>
   </mat-card>
 </section>

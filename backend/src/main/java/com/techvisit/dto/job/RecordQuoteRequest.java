@@ -19,7 +19,14 @@ public record RecordQuoteRequest(
         @NotNull(message = "Quote decision is required.")
         QuoteDecision decision,
 
+        @Size(max = 12, message = "Approval OTP must be 6 digits.")
+        String approvalOtp,
+
         @NotNull(message = "Version is required for optimistic locking.")
         Long version
 ) {
+    /** Convenience constructor when no OTP is supplied (e.g. DECLINED or validation tests). */
+    public RecordQuoteRequest(String diagnosis, BigDecimal estimatedCost, QuoteDecision decision, Long version) {
+        this(diagnosis, estimatedCost, decision, null, version);
+    }
 }

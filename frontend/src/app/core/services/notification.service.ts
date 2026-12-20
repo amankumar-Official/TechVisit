@@ -52,14 +52,6 @@ export class NotificationService {
     return fallback;
   }
 
-  extractFieldErrors(err: unknown): Record<string, string> {
-    if (!(err instanceof HttpErrorResponse)) {
-      return {};
-    }
-    const apiErr = this.parseApiError(err.error);
-    return apiErr?.fieldErrors ?? {};
-  }
-
   private parseApiError(payload: unknown): Partial<ApiErrorResponse> | null {
     if (payload && typeof payload === 'object') {
       return payload as Partial<ApiErrorResponse>;

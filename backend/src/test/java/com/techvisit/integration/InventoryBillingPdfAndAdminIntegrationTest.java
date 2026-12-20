@@ -30,6 +30,7 @@ import com.techvisit.repository.JobStatusHistoryRepository;
 import com.techvisit.repository.SparePartRepository;
 import com.techvisit.repository.UserRepository;
 import com.techvisit.security.RateLimitingFilter;
+import com.techvisit.security.TrackingCodeCipher;
 import com.techvisit.service.DashboardService;
 import com.techvisit.support.AbstractMySqlIntegrationTest;
 import com.techvisit.util.TrackingCodeUtils;
@@ -102,6 +103,9 @@ class InventoryBillingPdfAndAdminIntegrationTest extends AbstractMySqlIntegratio
 
     @Autowired
     private RateLimitingFilter rateLimitingFilter;
+
+    @Autowired
+    private TrackingCodeCipher trackingCodeCipher;
 
     @Autowired
     private TechVisitProperties properties;
@@ -446,11 +450,14 @@ class InventoryBillingPdfAndAdminIntegrationTest extends AbstractMySqlIntegratio
                 .andReturn();
         ver = objectMapper.readTree(issueRes.getResponse().getContentAsString()).get("version").asLong();
 
+        JobCard readyForClose = jobCardRepository.findById(jobId).orElseThrow();
+        String completionOtp = trackingCodeCipher.decrypt(readyForClose.getQuoteOtpEncrypted());
         mockMvc.perform(post("/api/job-cards/" + jobId + "/close")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech1Token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "summary", "Thermal repair verified.",
+                                "completionOtp", completionOtp,
                                 "version", ver))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("COMPLETED"));
@@ -478,6 +485,15 @@ class InventoryBillingPdfAndAdminIntegrationTest extends AbstractMySqlIntegratio
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(3));
+
+        mockMvc.perform(get("/api/users/technicians/" + tech1.getId() + "/profile")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(tech1.getId()))
+                .andExpect(jsonPath("$.fullName").value(tech1.getFullName()))
+                .andExpect(jsonPath("$.completedJobsCount").value(1))
+                .andExpect(jsonPath("$.ratingBreakdown.length()").value(5))
+                .andExpect(jsonPath("$.recentJobs[0].jobNumber").value(jobNumber));
 
         // Download and inspect OpenPDF invoice
         MvcResult pdfResult = mockMvc.perform(get("/api/job-cards/" + jobId + "/invoice")
@@ -884,6 +900,8 @@ class InventoryBillingPdfAndAdminIntegrationTest extends AbstractMySqlIntegratio
     }
 
     private long approveQuote(Long jobId, String diagnosis, BigDecimal estimatedCost, long version, String token) throws Exception {
+        JobCard job = jobCardRepository.findById(jobId).orElseThrow();
+        String otp = trackingCodeCipher.decrypt(job.getQuoteOtpEncrypted());
         MvcResult res = mockMvc.perform(post("/api/job-cards/" + jobId + "/quote")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -891,6 +909,7 @@ class InventoryBillingPdfAndAdminIntegrationTest extends AbstractMySqlIntegratio
                                 "diagnosis", diagnosis,
                                 "estimatedCost", estimatedCost,
                                 "decision", "APPROVED",
+                                "approvalOtp", otp,
                                 "version", version))))
                 .andExpect(status().isOk())
                 .andReturn();

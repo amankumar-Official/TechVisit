@@ -3,6 +3,7 @@ package com.techvisit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.techvisit.config.DotEnvEnvironmentPostProcessor;
 import com.techvisit.config.TechVisitProperties;
 import com.techvisit.repository.UserRepository;
 import com.techvisit.support.AbstractMySqlIntegrationTest;
@@ -10,6 +11,8 @@ import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.metamodel.EntityType;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.ZoneId;
@@ -17,6 +20,7 @@ import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -56,7 +60,8 @@ class TechVisitApplicationContextTest extends AbstractMySqlIntegrationTest {
                         "JobCard",
                         "JobStatusHistory",
                         "SparePart",
-                        "JobCardPart"
+                        "JobCardPart",
+                        "RepairReview"
                 );
     }
 
@@ -137,5 +142,22 @@ class TechVisitApplicationContextTest extends AbstractMySqlIntegrationTest {
             assertThat(users.count()).isEqualTo(existingCountBefore);
             assertThat(users.existsByEmailIgnoreCase("admin@myshop.com")).isFalse();
         }
+    }
+
+    @Test
+    void dotEnvParserHandlesCommentsQuotedSpacesAndBase64Padding(@TempDir Path tempDir) throws Exception {
+        Path envFile = tempDir.resolve(".env");
+        Files.writeString(envFile, """
+                # comment line
+                DB_USERNAME=root
+                DB_PASSWORD="pass with space"
+                export TECHVISIT_JWT_SECRET='dGVzdC1rZXktd2l0aC1wYWRkaW5n=='
+                """, StandardCharsets.UTF_8);
+
+        var parsed = DotEnvEnvironmentPostProcessor.parseDotEnv(envFile);
+        assertThat(parsed)
+                .containsEntry("DB_USERNAME", "root")
+                .containsEntry("DB_PASSWORD", "pass with space")
+                .containsEntry("TECHVISIT_JWT_SECRET", "dGVzdC1rZXktd2l0aC1wYWRkaW5n==");
     }
 }

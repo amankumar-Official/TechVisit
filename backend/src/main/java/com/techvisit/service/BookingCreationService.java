@@ -17,6 +17,7 @@ import com.techvisit.exception.ResourceNotFoundException;
 import com.techvisit.repository.CustomerRepository;
 import com.techvisit.repository.JobCardRepository;
 import com.techvisit.repository.JobStatusHistoryRepository;
+import com.techvisit.security.TrackingCodeCipher;
 import com.techvisit.util.PhoneNormalizer;
 import com.techvisit.util.PricingCalculator;
 import com.techvisit.util.SensitiveTextValidator;
@@ -26,6 +27,8 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -47,6 +50,7 @@ public class BookingCreationService {
     private final JobNumberGenerator jobNumberGenerator;
     private final ShopCapacityService shopCapacityService;
     private final TechVisitProperties properties;
+    private final TrackingCodeCipher trackingCodeCipher;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
 
@@ -123,6 +127,10 @@ public class BookingCreationService {
     }
 
     public BookingResult createBooking(BookingCommand cmd) {
+        return createBooking(cmd, Map.of());
+    }
+
+    BookingResult createBooking(BookingCommand cmd, Map<Integer, List<String>> photos) {
         String normalizedPhone = PhoneNormalizer.normalize(cmd.phone());
         ShopWindowUtils.SlotWindow window = ShopWindowUtils.validateFutureShopWindow(
                 cmd.visitStart(),
@@ -152,7 +160,7 @@ public class BookingCreationService {
                         normalizedPhone,
                         window,
                         effectiveTax,
-                        effectiveAdvance
+                        effectiveAdvance, photos
                 ));
             } catch (DataIntegrityViolationException ignored) {
                 // Retry on rare simultaneous customer phone insert or TV-YYYY-NNNN collision
@@ -168,7 +176,7 @@ public class BookingCreationService {
             String normalizedPhone,
             ShopWindowUtils.SlotWindow window,
             BigDecimal effectiveTax,
-            BigDecimal effectiveAdvance
+            BigDecimal effectiveAdvance, Map<Integer, List<String>> photos
     ) {
         List<User> activeTechnicians = shopCapacityService.lockActiveTechnicians();
         shopCapacityService.assertWindowHasCapacity(
@@ -196,18 +204,22 @@ public class BookingCreationService {
 
         String rawTrackingCode = TrackingCodeUtils.generateTrackingCode();
         String trackingCodeHash = TrackingCodeUtils.sha256Hex(rawTrackingCode);
+        String trackingCodeEncrypted = trackingCodeCipher.encrypt(rawTrackingCode);
         String jobNumber = jobNumberGenerator.nextJobNumber();
 
-        List<ReportedIssue> issues = cmd.reportedIssues().stream()
-                .map(req -> new ReportedIssue(
+        List<ReportedIssue> issues = IntStream.range(0, cmd.reportedIssues().size())
+                .mapToObj(index -> {
+                    var req = cmd.reportedIssues().get(index);
+                    return new ReportedIssue(
                         UUID.randomUUID().toString(),
                         req.category(),
                         req.symptom().trim(),
                         trimToNull(req.privateDetails()),
                         IssueOutcome.PENDING,
-                        null
-                ))
-                .toList();
+                        null,
+                        photos.getOrDefault(index, List.of())
+                    );
+                }).toList();
 
         PricingCalculator.Breakdown billing = PricingCalculator.calculate(
                 List.of(),
@@ -237,6 +249,7 @@ public class BookingCreationService {
         job.setAdvancePaid(billing.advancePaid());
         job.setTotalCost(billing.totalCost());
         job.setTrackingCodeHash(trackingCodeHash);
+        job.setTrackingCodeEncrypted(trackingCodeEncrypted);
         job.setCreatedAt(now);
         job.setUpdatedAt(now);
 

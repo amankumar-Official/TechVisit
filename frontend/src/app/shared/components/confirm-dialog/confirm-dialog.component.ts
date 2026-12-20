@@ -68,7 +68,8 @@ export interface ConfirmDialogResult {
   `,
   styles: `
     .tv-dialog-content {
-      min-width: min(420px, 78vw);
+      min-width: min(420px, calc(100vw - 64px));
+      width: 100%;
     }
 
     .tv-dialog-message {

@@ -1,5 +1,6 @@
 package com.techvisit.controller;
 
+import com.techvisit.dto.customer.CustomerPaymentRequest;
 import com.techvisit.dto.customer.CustomerProfileResponse;
 import com.techvisit.dto.publicapi.BookingCreatedResponse;
 import com.techvisit.dto.publicapi.CancelBookingRequest;
@@ -43,7 +44,7 @@ public class CustomerPortalController {
                 .body(customerPortalService.listMyBookings(SecurityUtils.requireCurrentUser()));
     }
 
-    @PostMapping("/bookings")
+    @PostMapping(value = "/bookings", consumes = "application/json")
     public ResponseEntity<BookingCreatedResponse> createBooking(
             @Valid @RequestBody CreatePublicBookingRequest request
     ) {
@@ -71,5 +72,15 @@ public class CustomerPortalController {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(customerPortalService.cancelMyBooking(jobNumber, request, SecurityUtils.requireCurrentUser()));
+    }
+
+    @PostMapping("/bookings/{jobNumber}/pay")
+    public ResponseEntity<PublicTrackResponse> recordCustomerPayment(
+            @PathVariable String jobNumber,
+            @Valid @RequestBody CustomerPaymentRequest request
+    ) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(customerPortalService.recordCustomerPayment(jobNumber, request, SecurityUtils.requireCurrentUser()));
     }
 }

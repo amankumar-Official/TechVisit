@@ -1,0 +1,71 @@
+.journey {
+  list-style: none;
+  display: flex;
+  margin: 10px 0;
+  padding: 0;
+}
+.journey li {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: #586985;
+  position: relative;
+}
+.journey span {
+  display: grid;
+  place-content: center;
+  width: 32px;
+  height: 32px;
+  background: #ecf0f8;
+  border-radius: 50%;
+  z-index: 1;
+}
+.journey li + li::before {
+  content: '';
+  position: absolute;
+  top: 15px;
+  left: -50%;
+  width: 100%;
+  height: 2px;
+  background: #dee6f3;
+}
+.journey li.reached::before,
+.reached span {
+  background: var(--accent);
+  color: white;
+}
+.journey .reached {
+  color: var(--accent);
+}
+.journey li[aria-current] span {
+  box-shadow: 0 0 0 5px #e8f0ff;
+}
+@media (max-width: 768px) {
+  .journey li {
+    font-size: 0.72rem;
+  }
+}
+@media (max-width: 420px) {
+  .journey {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .journey li {
+    flex-direction: row;
+    min-height: 32px;
+    gap: 10px;
+    text-align: left;
+    font-size: 0.94rem;
+  }
+  .journey li + li::before {
+    height: 12px;
+    width: 2px;
+    left: 15px;
+    top: -11px;
+  }
+}

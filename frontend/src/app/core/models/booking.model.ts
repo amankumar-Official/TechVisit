@@ -45,12 +45,29 @@ export interface CancelBookingRequest {
   reason: string;
 }
 
+export type PaymentMethod = 'UPI' | 'CARD' | 'NET_BANKING' | 'CASH';
+
+export interface CustomerPaymentRequest {
+  paymentMethod: PaymentMethod;
+  paymentReference?: string | null;
+}
+
+export interface PublicPartLineDto {
+  partName: string;
+  sku: string;
+  quantityUsed: number;
+  unitPriceAtUse: number;
+  lineTotal: number;
+}
+
 export interface PublicTechnicianDto {
+  rating?: import('./review.model').TechnicianRating;
   displayName: string;
   staffReference: string;
 }
 
 export interface PublicIssueDto {
+  photoIds?: string[];
   issueId: string;
   category: IssueCategory;
   symptom: string;
@@ -65,6 +82,7 @@ export interface PublicTimelineEventDto {
 }
 
 export interface PublicTrackResponse {
+  review?: import('./review.model').CustomerReview | null;
   jobNumber: string;
   deviceType: DeviceType;
   deviceBrandModel: string;
@@ -80,10 +98,15 @@ export interface PublicTrackResponse {
   closingSummary: string | null;
   partsSubtotal: number;
   laborCharge: number;
+  subtotal?: number;
+  taxPercent?: number;
   taxAmount: number;
   totalCost: number;
   advancePaid: number;
   balanceDue: number;
+  parts?: PublicPartLineDto[];
   timeline: PublicTimelineEventDto[];
   updatedAt: string;
+  trackingCode?: string | null;
+  quoteApprovalOtp?: string | null;
 }
