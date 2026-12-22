@@ -45,6 +45,11 @@ export interface CancelBookingRequest {
   reason: string;
 }
 
+export interface CustomerRescheduleRequest {
+  visitStart: string;
+  version?: number | null;
+}
+
 export type PaymentMethod = 'UPI' | 'CARD' | 'NET_BANKING' | 'CASH';
 
 export interface CustomerPaymentRequest {
@@ -88,6 +93,8 @@ export interface PublicTrackResponse {
   deviceBrandModel: string;
   status: JobStatus;
   canCancel: boolean;
+  expired?: boolean;
+  canReschedule?: boolean;
   visitStart: string;
   visitEnd: string;
   technician: PublicTechnicianDto | null;
@@ -109,4 +116,5 @@ export interface PublicTrackResponse {
   updatedAt: string;
   trackingCode?: string | null;
   quoteApprovalOtp?: string | null;
+  version?: number;
 }

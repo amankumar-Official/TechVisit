@@ -41,6 +41,9 @@ export interface JobSummaryDto {
   deviceType: DeviceType;
   deviceBrandModel: string;
   status: JobStatus;
+  expired?: boolean;
+  canStartTravel?: boolean;
+  earliestDepartureTime?: string | null;
   area: string;
   city: string;
   visitStart: string;
@@ -92,6 +95,10 @@ export interface JobDetailResponse {
   id: number;
   jobNumber: string;
   status: JobStatus;
+  expired?: boolean;
+  canReschedule?: boolean;
+  canStartTravel?: boolean;
+  earliestDepartureTime?: string | null;
   deviceType: DeviceType;
   deviceBrandModel: string;
   serialOrImei: string | null;

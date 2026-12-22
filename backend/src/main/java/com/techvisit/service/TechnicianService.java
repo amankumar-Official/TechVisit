@@ -17,6 +17,7 @@ import com.techvisit.enums.Role;
 import com.techvisit.exception.ConflictException;
 import com.techvisit.exception.ResourceNotFoundException;
 import com.techvisit.repository.JobCardRepository;
+import com.techvisit.repository.RefreshTokenSessionRepository;
 import com.techvisit.repository.RepairReviewRepository;
 import com.techvisit.repository.UserRepository;
 import java.math.BigDecimal;
@@ -38,6 +39,7 @@ public class TechnicianService {
 
     private final UserRepository userRepository;
     private final JobCardRepository jobCardRepository;
+    private final RefreshTokenSessionRepository refreshTokenSessionRepository;
     private final RepairReviewRepository repairReviewRepository;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
@@ -165,7 +167,11 @@ public class TechnicianService {
         }
 
         technician.setActive(targetActive);
-        return toSummary(userRepository.saveAndFlush(technician));
+        User saved = userRepository.saveAndFlush(technician);
+        if (!targetActive) {
+            refreshTokenSessionRepository.revokeAllActiveForUser(id, Instant.now(clock));
+        }
+        return toSummary(saved);
     }
 
     private TechnicianSummaryDto toSummary(User user) {

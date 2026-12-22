@@ -95,6 +95,20 @@
   color: #92400e;
 }
 
+.tv-expired-notice {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.tv-expired-notice__body,
+.tv-expired-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
 .tv-empty-card {
   max-width: 560px;
   margin: 24px auto;

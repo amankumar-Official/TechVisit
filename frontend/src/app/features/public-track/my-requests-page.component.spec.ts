@@ -80,7 +80,9 @@ describe('MyRequestsPageComponent', () => {
 
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.textContent).toContain('TV-2026-0001');
-    expect(compiled.textContent).toContain('Awaiting technician');
+    expect(compiled.querySelector('[data-testid="assigned-technician-text"]')?.textContent?.trim()).toBe(
+      'Awaiting Technician',
+    );
     expect(compiled.textContent).toContain('Runs only on charger');
 
     const toggleBtn = compiled.querySelector<HTMLButtonElement>(
@@ -391,6 +393,107 @@ describe('MyRequestsPageComponent', () => {
     expect(el.textContent).toContain('Work Completion OTP');
     expect(el.querySelector('[data-testid="customer-quote-otp"]')?.textContent?.trim()).toBe(
       '918273',
+    );
+  });
+
+  it('shows Visit Window Missed notice, reschedules via dialog, refreshes bookings, and supports cancelling expired visits', async () => {
+    const dialog = TestBed.inject(MatDialog);
+    const expiredBooking = {
+      jobNumber: 'TV-2026-0150',
+      trackingCode: 'TV-OWNER-150',
+      deviceType: 'LAPTOP' as const,
+      deviceBrandModel: 'ThinkPad X1',
+      status: 'OPEN' as const,
+      canCancel: true,
+      expired: true,
+      canReschedule: true,
+      visitStart: '2026-12-10T04:30:00Z',
+      visitEnd: '2026-12-10T06:30:00Z',
+      technician: null,
+      issues: [
+        {
+          issueId: 'iss-1',
+          category: 'POWER_BATTERY' as const,
+          symptom: 'Battery drains quickly',
+          outcome: 'PENDING' as const,
+          resolution: null,
+        },
+      ],
+      estimatedCost: null,
+      estimateApprovedAt: null,
+      estimateDecision: null,
+      closingSummary: null,
+      partsSubtotal: 0,
+      laborCharge: 0,
+      taxAmount: 0,
+      totalCost: 0,
+      advancePaid: 0,
+      balanceDue: 0,
+      timeline: [],
+      updatedAt: '2026-12-09T10:00:00Z',
+      version: 1,
+    };
+    const rescheduledBooking = {
+      ...expiredBooking,
+      expired: false,
+      canReschedule: false,
+      visitStart: '2026-12-25T08:30:00Z',
+      visitEnd: '2026-12-25T10:30:00Z',
+      version: 2,
+    };
+
+    const dialogSpy = vi.spyOn(dialog, 'open').mockReturnValue({
+      afterClosed: () => of(rescheduledBooking),
+    } as never);
+
+    const fixture = TestBed.createComponent(MyRequestsPageComponent);
+    fixture.detectChanges();
+    httpMock.expectOne('/api/customer/bookings').flush([expiredBooking]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const bannerText = host.querySelector('[data-testid="expired-visit-banner"]')?.textContent ?? '';
+    expect(bannerText).toContain('Visit Window Missed');
+    expect(bannerText).toContain(
+      'No technician accepted your request before the scheduled start time. Please choose another available slot or cancel your request.',
+    );
+    expect(host.querySelector('[data-testid="assigned-technician-text"]')?.textContent?.trim()).toBe(
+      'Visit Window Missed',
+    );
+    expect(host.querySelector('[data-testid="expired-cancel-btn"]')).not.toBeNull();
+
+    host.querySelector<HTMLButtonElement>('[data-testid="reschedule-visit-btn"]')!.click();
+    expect(dialogSpy).toHaveBeenCalled();
+
+    // Silent background refresh triggers right after successful reschedule
+    httpMock.expectOne('/api/customer/bookings').flush([rescheduledBooking]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(host.querySelector('[data-testid="expired-visit-banner"]')).toBeNull();
+    expect(host.querySelector('[data-testid="assigned-technician-text"]')?.textContent?.trim()).toBe(
+      'Awaiting Technician',
+    );
+
+    // Now test cancelling another expired visit and verify Assigned Technician becomes Not Assigned
+    dialogSpy.mockReturnValue({
+      afterClosed: () => of({ confirmed: true, reason: 'No longer needed' }),
+    } as never);
+    fixture.componentInstance.refreshNow();
+    httpMock.expectOne('/api/customer/bookings').flush([expiredBooking]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    host.querySelector<HTMLButtonElement>('[data-testid="expired-cancel-btn"]')!.click();
+    const cancelReq = httpMock.expectOne('/api/customer/bookings/TV-2026-0150/cancel');
+    expect(cancelReq.request.body).toEqual({ reason: 'No longer needed' });
+    cancelReq.flush({ ...expiredBooking, status: 'CANCELLED', canCancel: false, expired: false });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Cancelled');
+    expect(host.querySelector('[data-testid="assigned-technician-text"]')?.textContent?.trim()).toBe(
+      'Not Assigned',
     );
   });
 });

@@ -78,7 +78,7 @@
           <mat-card-title>{{ job.jobNumber }} · {{ job.deviceBrandModel }}</mat-card-title>
           <mat-card-subtitle>{{ job.deviceType | deviceLabel }}</mat-card-subtitle>
           <div class="tv-result-actions">
-            <app-status-badge [jobStatus]="job.status" />
+            <app-status-badge [jobStatus]="job.status" [expired]="job.expired ?? false" />
             <button
               mat-stroked-button
               type="button"
@@ -106,7 +106,26 @@
               }
             </ol>
           }
-          @if (job.status === 'OPEN') {
+          @if (job.expired) {
+            <div
+              class="tv-info-banner tv-info-banner--warn"
+              role="status"
+              data-testid="track-expired-banner"
+            >
+              <mat-icon aria-hidden="true">event_busy</mat-icon>
+              <span>
+                <strong>Visit Window Missed:</strong> No technician accepted your request before
+                the scheduled start time.
+                @if (authService.isCustomer()) {
+                  Open <a routerLink="/my-requests">My Repair Requests</a> to reschedule or cancel
+                  this visit.
+                } @else {
+                  <a routerLink="/login">Sign in to your customer account</a> to reschedule or cancel
+                  this visit.
+                }
+              </span>
+            </div>
+          } @else if (job.status === 'OPEN') {
             <div class="tv-info-banner tv-info-banner--open" role="status">
               <mat-icon aria-hidden="true">hourglass_top</mat-icon>
               <span>
@@ -161,8 +180,12 @@
               @if (job.technician; as tech) {
                 <strong>{{ tech.displayName }} ({{ tech.staffReference }})</strong>
                 <app-rating [score]="tech.rating" />
+              } @else if (job.status === 'OPEN' && job.expired) {
+                <strong data-testid="assigned-technician-text">Visit Window Missed</strong>
+              } @else if (job.status === 'OPEN') {
+                <strong data-testid="assigned-technician-text">Awaiting Technician</strong>
               } @else {
-                <strong>Awaiting technician</strong>
+                <strong data-testid="assigned-technician-text">Not Assigned</strong>
               }
             </div>
 

@@ -205,9 +205,33 @@
                       {{ visit.totalCost | inr }}
                     </span>
                   </p>
+                  @if (visit.status === 'ACCEPTED') {
+                    <app-departure-notice
+                      [visitStart]="visit.visitStart"
+                      [visitEnd]="visit.visitEnd"
+                      [earliestDepartureTime]="visit.earliestDepartureTime"
+                      [canStartTravel]="visit.canStartTravel"
+                      [nowMs]="nowMs()"
+                    />
+                  }
                 </mat-card-content>
 
                 <mat-card-actions align="end">
+                  @if (visit.status === 'ACCEPTED') {
+                    <button
+                      mat-stroked-button
+                      color="primary"
+                      type="button"
+                      data-testid="workbench-start-travel-btn"
+                      [disabled]="!canStartTravelNow(visit) || startingVisitId() === visit.id"
+                      (click)="startTravel(visit)"
+                    >
+                      <mat-icon aria-hidden="true">directions_car</mat-icon>
+                      <span>{{
+                        startingVisitId() === visit.id ? 'Starting...' : 'Start Travel'
+                      }}</span>
+                    </button>
+                  }
                   <a mat-flat-button color="primary" [routerLink]="['/job-cards', visit.id]">
                     <mat-icon aria-hidden="true">open_in_new</mat-icon>
                     <span>Open Visit</span>

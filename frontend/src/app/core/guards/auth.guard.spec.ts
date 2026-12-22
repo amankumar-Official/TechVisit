@@ -79,7 +79,8 @@ describe('Route Guards', () => {
     expect((guestRedirect as UrlTree).toString()).toBe('/tech-home');
 
     // Register without auto-login, then sign in as CUSTOMER
-    authService.logout(false);
+    authService.logout(false).subscribe();
+    httpMock.expectOne('/api/auth/logout').flush(null);
     authService
       .registerCustomer({
         fullName: 'Ananya Sharma',
@@ -113,5 +114,42 @@ describe('Route Guards', () => {
     );
     expect(staffCheck instanceof UrlTree).toBe(true);
     expect((staffCheck as UrlTree).toString()).toBe('/my-requests');
+  });
+
+  it('waits for pending session restoration before allowing or denying protected routes', async () => {
+    authService.logout(false).subscribe();
+    httpMock.expectOne('/api/auth/logout').flush(null);
+
+    const restorePromise = authService.restoreSession();
+    expect(authService.restoring()).toBe(true);
+
+    const guardPromise = TestBed.runInInjectionContext(() =>
+      roleGuard('ADMIN')(dummyRoute, { url: '/dashboard' } as RouterStateSnapshot),
+    );
+    expect(guardPromise instanceof Promise).toBe(true);
+
+    httpMock.expectOne('/api/auth/refresh').flush({
+      token: 'restored-admin-jwt',
+      email: 'admin@techvisit.com',
+      fullName: 'Asha Menon',
+      role: 'ADMIN',
+    });
+
+    await restorePromise;
+    expect(authService.restoring()).toBe(false);
+    expect(await guardPromise).toBe(true);
+
+    // Failed restore redirects unauthenticated visitors to login
+    authService.logout(false).subscribe();
+    httpMock.expectOne('/api/auth/logout').flush(null);
+    const failedRestore = authService.restoreSession();
+    const deniedPromise = TestBed.runInInjectionContext(() =>
+      roleGuard('CUSTOMER')(dummyRoute, { url: '/my-requests' } as RouterStateSnapshot),
+    );
+    httpMock.expectOne('/api/auth/refresh').flush({ message: 'No session' }, { status: 401, statusText: 'Unauthorized' });
+    await failedRestore;
+    const result = await deniedPromise;
+    expect(result instanceof UrlTree).toBe(true);
+    expect((result as UrlTree).toString()).toBe('/staff-signin');
   });
 });

@@ -5,6 +5,7 @@ import {
   CancelBookingRequest,
   CustomerPaymentRequest,
   CustomerProfileDto,
+  CustomerRescheduleRequest,
   PublicTrackResponse,
 } from '../models';
 import { AppConfigService } from './app-config.service';
@@ -30,6 +31,16 @@ export class CustomerBookingApiService {
   cancelMyBooking(jobNumber: string, payload: CancelBookingRequest): Observable<PublicTrackResponse> {
     return this.http.post<PublicTrackResponse>(
       this.config.apiUrl(`/customer/bookings/${encodeURIComponent(jobNumber.trim().toUpperCase())}/cancel`),
+      payload,
+    );
+  }
+
+  rescheduleMyBooking(
+    jobNumber: string,
+    payload: CustomerRescheduleRequest,
+  ): Observable<PublicTrackResponse> {
+    return this.http.patch<PublicTrackResponse>(
+      this.config.apiUrl(`/customer/bookings/${encodeURIComponent(jobNumber.trim().toUpperCase())}/reschedule`),
       payload,
     );
   }

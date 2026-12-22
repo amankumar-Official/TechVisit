@@ -53,6 +53,14 @@ public class TechVisitProperties {
     @NotNull
     private Mail mail = new Mail();
 
+    @Valid
+    @NotNull
+    private Visit visit = new Visit();
+
+    @Valid
+    @NotNull
+    private Auth auth = new Auth();
+
     @Getter
     @Setter
     public static class Shop {
@@ -132,5 +140,32 @@ public class TechVisitProperties {
     public static class Mail {
 
         private String from = "";
+    }
+
+    @Getter
+    @Setter
+    public static class Visit {
+
+        @Min(0)
+        private long earlyStartMinutes = 60;
+    }
+
+    @Getter
+    @Setter
+    public static class Auth {
+
+        @Min(1)
+        private long refreshExpirationDays = 7;
+
+        @NotBlank
+        private String refreshCookieName = "tv_refresh_token";
+
+        @NotBlank
+        private String refreshCookiePath = "/api/auth";
+
+        private boolean refreshCookieSecure = false;
+
+        @NotBlank
+        private String refreshCookieSameSite = "Lax";
     }
 }

@@ -53,7 +53,7 @@
           >
             <div class="tv-tile-top">
               <strong>{{ item.jobNumber }}</strong>
-              <app-status-badge [jobStatus]="item.status" />
+              <app-status-badge [jobStatus]="item.status" [expired]="item.expired ?? false" />
             </div>
             <p class="tv-tile-device">
               {{ item.deviceBrandModel }} · {{ item.deviceType | deviceLabel }}
@@ -74,7 +74,7 @@
               <mat-card-title>{{ job.jobNumber }} · {{ job.deviceBrandModel }}</mat-card-title>
               <mat-card-subtitle>{{ job.deviceType | deviceLabel }}</mat-card-subtitle>
               <div class="tv-result-actions">
-                <app-status-badge [jobStatus]="job.status" />
+                <app-status-badge [jobStatus]="job.status" [expired]="job.expired ?? false" />
               </div>
             </mat-card-header>
 
@@ -152,7 +152,49 @@
                 }
               </div>
 
-              @if (job.status === 'OPEN') {
+              @if (job.expired) {
+                <div
+                  class="tv-info-banner tv-info-banner--warn tv-expired-notice"
+                  role="status"
+                  data-testid="expired-visit-banner"
+                >
+                  <div class="tv-expired-notice__body">
+                    <mat-icon aria-hidden="true">event_busy</mat-icon>
+                    <span>
+                      <strong>Visit Window Missed:</strong> No technician accepted your request
+                      before the scheduled start time. Please choose another available slot or cancel
+                      your request.
+                    </span>
+                  </div>
+                  <div class="tv-expired-notice__actions">
+                    @if (job.canReschedule !== false) {
+                      <button
+                        mat-flat-button
+                        color="primary"
+                        type="button"
+                        data-testid="reschedule-visit-btn"
+                        (click)="openRescheduleDialog(job)"
+                      >
+                        <mat-icon aria-hidden="true">event_repeat</mat-icon>
+                        <span>Reschedule Visit</span>
+                      </button>
+                    }
+                    @if (canAttemptCancel()) {
+                      <button
+                        mat-stroked-button
+                        color="warn"
+                        type="button"
+                        data-testid="expired-cancel-btn"
+                        [disabled]="cancelling()"
+                        (click)="onCancelSelected()"
+                      >
+                        <mat-icon aria-hidden="true">cancel</mat-icon>
+                        <span>{{ cancelling() ? 'Cancelling...' : 'Cancel Request' }}</span>
+                      </button>
+                    }
+                  </div>
+                </div>
+              } @else if (job.status === 'OPEN') {
                 <div class="tv-info-banner tv-info-banner--open" role="status">
                   <mat-icon aria-hidden="true">hourglass_top</mat-icon>
                   <span>
@@ -181,8 +223,12 @@
                   @if (job.technician; as tech) {
                     <strong>{{ tech.displayName }} ({{ tech.staffReference }})</strong>
                     <app-rating [score]="tech.rating" />
+                  } @else if (job.status === 'OPEN' && job.expired) {
+                    <strong data-testid="assigned-technician-text">Visit Window Missed</strong>
+                  } @else if (job.status === 'OPEN') {
+                    <strong data-testid="assigned-technician-text">Awaiting Technician</strong>
                   } @else {
-                    <strong>Awaiting technician</strong>
+                    <strong data-testid="assigned-technician-text">Not Assigned</strong>
                   }
                 </div>
 
@@ -203,7 +249,7 @@
               }
 
               <div class="tv-cancel-row">
-                @if (canAttemptCancel()) {
+                @if (!job.expired && canAttemptCancel()) {
                   <button
                     mat-stroked-button
                     color="warn"

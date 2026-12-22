@@ -25,6 +25,24 @@
         <span class="tv-kpi-label"><mat-icon aria-hidden="true">inbox</mat-icon>Open Requests</span>
         <strong class="tv-kpi-val">{{ kpi.pendingJobs }}</strong>
       </mat-card>
+      <mat-card
+        appearance="outlined"
+        class="tv-kpi-card tv-kpi-card--interactive"
+        [class.tv-kpi-card--amber]="kpi.expiredOpenJobs > 0"
+        [class.tv-kpi-card--active]="expiredFilterActive()"
+        role="button"
+        tabindex="0"
+        data-testid="expired-requests-card"
+        [attr.aria-pressed]="expiredFilterActive()"
+        (click)="toggleExpiredFilter()"
+        (keydown.enter)="toggleExpiredFilter()"
+        (keydown.space)="$event.preventDefault(); toggleExpiredFilter()"
+      >
+        <span class="tv-kpi-label"
+          ><mat-icon aria-hidden="true">event_busy</mat-icon>Expired Requests</span
+        >
+        <strong class="tv-kpi-val">{{ kpi.expiredOpenJobs }}</strong>
+      </mat-card>
       <mat-card appearance="outlined" class="tv-kpi-card">
         <span class="tv-kpi-label"
           ><mat-icon aria-hidden="true">directions_walk</mat-icon>Active Visits</span
@@ -134,8 +152,31 @@
         </div>
       </form>
 
+      @if (expiredFilterActive()) {
+        <div class="tv-active-filter-bar" data-testid="expired-filter-chip" role="status">
+          <span
+            ><mat-icon aria-hidden="true">event_busy</mat-icon> Showing expired open requests
+            (past visit window, unassigned)</span
+          >
+          <button
+            mat-stroked-button
+            type="button"
+            data-testid="clear-expired-filter"
+            (click)="clearFilters()"
+          >
+            Clear Expired Filter
+          </button>
+        </div>
+      }
+
       @if (jobs().length === 0) {
-        <p class="tv-empty-msg">No job cards found matching the selected filters.</p>
+        <p class="tv-empty-msg">
+          @if (expiredFilterActive()) {
+            No expired open requests awaiting action.
+          } @else {
+            No job cards found matching the selected filters.
+          }
+        </p>
       } @else {
         <div class="tv-table-scroll">
           <table mat-table [dataSource]="jobs()" class="tv-jobs-table">
@@ -193,7 +234,7 @@
             <ng-container matColumnDef="status">
               <th mat-header-cell *matHeaderCellDef>Status</th>
               <td mat-cell *matCellDef="let row">
-                <app-status-badge [jobStatus]="row.status" />
+                <app-status-badge [jobStatus]="row.status" [expired]="row.expired ?? false" />
               </td>
             </ng-container>
 

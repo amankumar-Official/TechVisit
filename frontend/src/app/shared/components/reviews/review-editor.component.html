@@ -7,7 +7,7 @@
       >
       @if (review.comment) {
         <p>{{ review.comment }}</p>
-        <small>Your rating and feedback are public on TechVisit.</small>
+        <small>Your name, rating, and feedback are public on TechVisit.</small>
       } @else {
         <small>Your rating is public on TechVisit.</small>
       }
@@ -54,8 +54,9 @@
       ></textarea>
     </label>
     <small>{{ comment.length }}/1000</small>
-    <p class="consent">
-      Your rating and written feedback appear publicly on TechVisit and the technician’s profile.
+    <p class="consent" data-testid="review-visibility-notice">
+      Your name, rating, and written feedback appear publicly on TechVisit and the technician’s
+      profile.
     </p>
     @if (error()) {
       <p class="error" role="alert">{{ error() }}</p>

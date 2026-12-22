@@ -23,6 +23,7 @@ import { MatRadioModule } from '@angular/material/radio';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { filter, interval } from 'rxjs';
+import { RescheduleBookingDialogComponent, RescheduleBookingDialogData } from './reschedule-booking-dialog.component';
 import { PaymentMethod, PublicTrackResponse } from '../../core/models';
 import {
   AuthService,
@@ -203,6 +204,36 @@ export class MyRequestsPageComponent implements OnInit {
   openPublicTracker(jobNumber: string, trackingCode: string): void {
     this.publicBookingApi.setPendingTrackingHandoff(jobNumber, trackingCode);
     void this.router.navigate(['/track']);
+  }
+
+  openRescheduleDialog(job: PublicTrackResponse): void {
+    if (this.dialog.openDialogs.length > 0 || !job.expired) {
+      return;
+    }
+    const dialogRef = this.dialog.open<
+      RescheduleBookingDialogComponent,
+      RescheduleBookingDialogData,
+      PublicTrackResponse | null
+    >(RescheduleBookingDialogComponent, {
+      data: {
+        jobNumber: job.jobNumber,
+        deviceBrandModel: job.deviceBrandModel,
+        visitStart: job.visitStart,
+        visitEnd: job.visitEnd,
+        version: job.version ?? null,
+      },
+    });
+
+    dialogRef.afterClosed().subscribe((updated) => {
+      if (!updated) {
+        return;
+      }
+      this.bookings.update((current) =>
+        current.map((item) => (item.jobNumber === updated.jobNumber ? updated : item)),
+      );
+      this.notifications.success(`Booking ${updated.jobNumber} rescheduled.`);
+      this.loadBookings(true);
+    });
   }
 
   submitCustomerPayment(): void {

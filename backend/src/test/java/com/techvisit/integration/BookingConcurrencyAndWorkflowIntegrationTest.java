@@ -23,11 +23,13 @@ import com.techvisit.repository.CustomerRepository;
 import com.techvisit.repository.JobCardPartRepository;
 import com.techvisit.repository.JobCardRepository;
 import com.techvisit.repository.JobStatusHistoryRepository;
+import com.techvisit.repository.RefreshTokenSessionRepository;
 import com.techvisit.repository.SparePartRepository;
 import com.techvisit.repository.UserRepository;
 import com.techvisit.security.RateLimitingFilter;
 import com.techvisit.security.TrackingCodeCipher;
 import com.techvisit.support.AbstractMySqlIntegrationTest;
+import com.techvisit.support.MutableTestClock;
 import com.techvisit.support.RecordingTestJavaMailSender;
 import com.techvisit.util.TrackingCodeUtils;
 import java.math.BigDecimal;
@@ -93,6 +95,9 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
     private SparePartRepository sparePartRepository;
 
     @Autowired
+    private RefreshTokenSessionRepository refreshTokenSessionRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -105,7 +110,7 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
     private RecordingTestJavaMailSender recordingMailSender;
 
     @Autowired
-    private Clock clock;
+    private MutableTestClock clock;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -117,6 +122,7 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
 
     @BeforeEach
     void setUp() throws Exception {
+        clock.reset();
         rateLimitingFilter.reset();
         recordingMailSender.clear();
         customerTokensByPhone.clear();
@@ -126,6 +132,7 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
             jobCardRepository.deleteAllInBatch();
             sparePartRepository.deleteAllInBatch();
             customerRepository.deleteAllInBatch();
+            refreshTokenSessionRepository.deleteAllInBatch();
             userRepository.deleteAllInBatch();
         });
         createUser("Asha Menon", "admin@techvisit.test", "admin1234", Role.ADMIN);
@@ -139,6 +146,7 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
 
     @AfterEach
     void cleanup() {
+        clock.reset();
         rateLimitingFilter.reset();
     }
 
@@ -247,8 +255,11 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
                 ? jobCardRepository.findById(jobA.getId()).orElseThrow()
                 : jobCardRepository.findById(jobB.getId()).orElseThrow();
 
+        advanceToDepartureWindow(tech3Active.getVisitStart());
+        String tech3DepartureToken = login("tech3@techvisit.test", "tech1234");
+
         mockMvc.perform(patch("/api/job-cards/" + tech3Active.getId() + "/status")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech3Token)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech3DepartureToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "status", "ON_THE_WAY",
@@ -256,7 +267,7 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
                 .andExpect(status().isOk());
 
         mockMvc.perform(patch("/api/job-cards/" + jobBack.getId() + "/status")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech3Token)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech3DepartureToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "status", "ON_THE_WAY",
@@ -353,6 +364,7 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
         });
 
         // Case A: Declined initial quote stays ON_SITE and closes UNRESOLVED with zero cost
+        advanceToDepartureWindow(slotDay1);
         JsonNode declinedBooking = createPublicBooking("9811111111", "Decline Case", slotDay1);
         JobCard declinedJob = jobCardRepository.findByJobNumber(declinedBooking.get("jobNumber").asString()).orElseThrow();
         long dVer = acceptAs(declinedJob.getId(), declinedJob.getVersion(), tech1Token);
@@ -641,6 +653,7 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
                 .andExpect(status().isConflict());
 
         // Repeat visit steps without double billing -> re-confirming same prior quote on return ON_SITE unlocks IN_REPAIR -> mark issue3 UNRESOLVED -> close as UNRESOLVED
+        advanceToDepartureWindow(slotDay2);
         tVer = patchStatus(threeJob.getId(), "ON_THE_WAY", null, false, null, tVer, tech1Token);
         tVer = patchStatus(threeJob.getId(), "ON_SITE", null, false, null, tVer, tech1Token);
         tVer = approveQuote(threeJob.getId(), "Revised thermal + labor scope", new BigDecimal("1500.00"), tVer, tech1Token);
@@ -694,6 +707,7 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
                 .andExpect(jsonPath("$.totalCost").value(1180.00))
                 .andReturn();
         tVer = objectMapper.readTree(followUpRevisit.getResponse().getContentAsString()).get("version").asLong();
+        advanceToDepartureWindow(slotDay2FollowUp);
         tVer = patchStatus(threeJob.getId(), "ON_THE_WAY", null, false, null, tVer, tech1Token);
         tVer = patchStatus(threeJob.getId(), "ON_SITE", null, false, null, tVer, tech1Token);
 
@@ -826,6 +840,7 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
         createPublicBooking("9822200006", "Day2 Customer 1", slot14Day2);
         JsonNode day2Second = createPublicBooking("9822200007", "Day2 Customer 2", slot14Day2);
 
+        advanceToDepartureWindow(slot10);
         firstVer = patchStatus(firstJob.getId(), "ON_THE_WAY", null, false, null, firstVer, tech1Token);
         firstVer = patchStatus(firstJob.getId(), "ON_SITE", null, false, null, firstVer, tech1Token);
         firstVer = approveQuote(firstJob.getId(), "Need return part", new BigDecimal("1500.00"), firstVer, tech1Token);
@@ -1051,6 +1066,17 @@ class BookingConcurrencyAndWorkflowIntegrationTest extends AbstractMySqlIntegrat
                 .andExpect(status().isOk())
                 .andReturn();
         return objectMapper.readTree(res.getResponse().getContentAsString()).get("version").asLong();
+    }
+
+    private void advanceToDepartureWindow(Instant visitStart) throws Exception {
+        clock.setInstant(visitStart.minus(30, ChronoUnit.MINUTES));
+        adminToken = login("admin@techvisit.test", "admin1234");
+        tech1Token = login("tech1@techvisit.test", "tech1234");
+        tech2Token = login("tech2@techvisit.test", "tech1234");
+        for (String phone : new java.util.ArrayList<>(customerTokensByPhone.keySet())) {
+            String email = "customer-" + phone.replaceAll("[^0-9]", "") + "@techvisit.test";
+            customerTokensByPhone.put(phone, login(email, "custPass123"));
+        }
     }
 
     private User createUser(String fullName, String email, String rawPassword, Role role) {

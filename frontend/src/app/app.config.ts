@@ -1,11 +1,16 @@
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { provideHttpClient, withInterceptors, withXsrfConfiguration } from '@angular/common/http';
+import {
+  ApplicationConfig,
+  inject,
+  provideAppInitializer,
+  provideBrowserGlobalErrorListeners,
+} from '@angular/core';
 import { MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/core';
 import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
 import { environment } from '../environments/environment';
 import { routes } from './app.routes';
 import { authInterceptor, errorInterceptor, loadingInterceptor } from './core/interceptors';
-import { APP_ENVIRONMENT, NAV_LINKS, SHELL_ROUTES } from './core/services';
+import { APP_ENVIRONMENT, AuthService, NAV_LINKS, SHELL_ROUTES } from './core/services';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -20,7 +25,14 @@ export const appConfig: ApplicationConfig = {
         scrollPositionRestoration: 'enabled',
       }),
     ),
-    provideHttpClient(withInterceptors([loadingInterceptor, authInterceptor, errorInterceptor])),
+    provideHttpClient(
+      withXsrfConfiguration({
+        cookieName: 'XSRF-TOKEN',
+        headerName: 'X-XSRF-TOKEN',
+      }),
+      withInterceptors([loadingInterceptor, errorInterceptor, authInterceptor]),
+    ),
+    provideAppInitializer(() => inject(AuthService).restoreSession()),
     { provide: APP_ENVIRONMENT, useValue: environment },
     {
       provide: SHELL_ROUTES,

@@ -78,7 +78,7 @@ describe('JobCardDetailPageComponent (Phase 6 Repair & Admin Actions)', () => {
       imports: [JobCardDetailPageComponent],
       providers: [
         provideRouter([]),
-        provideHttpClient(withInterceptors([authInterceptor, errorInterceptor])),
+        provideHttpClient(withInterceptors([errorInterceptor, authInterceptor])),
         provideHttpClientTesting(),
         {
           provide: ActivatedRoute,
@@ -793,5 +793,63 @@ describe('JobCardDetailPageComponent (Phase 6 Repair & Admin Actions)', () => {
     fixture.detectChanges();
     expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
     expect(host.querySelector('[data-testid="timeline-body"]')).toBeNull();
+  });
+
+  it('disables Step 1 Start Travel with countdown before earliest departure time and auto-enables on threshold', () => {
+    vi.useFakeTimers();
+    try {
+      const baseNow = new Date('2026-12-23T07:28:00Z'); // 12:58 PM IST
+      vi.setSystemTime(baseNow);
+
+      authService.login({ email: 'tech1@techvisit.com', password: 'tech123' }).subscribe();
+      httpMock.expectOne('/api/auth/login').flush({
+        token: 'tech-jwt',
+        email: 'tech1@techvisit.com',
+        fullName: 'Rohan Verma',
+        role: 'TECHNICIAN',
+      });
+
+      const fixture = TestBed.createComponent(JobCardDetailPageComponent);
+      fixture.detectChanges();
+
+      httpMock.expectOne('/api/job-cards/21').flush(
+        baseJob({
+          status: 'ACCEPTED',
+          firstDepartedAt: null,
+          visitStart: '2026-12-23T08:30:00Z', // 2:00 PM IST
+          visitEnd: '2026-12-23T10:30:00Z',
+          canStartTravel: false,
+          earliestDepartureTime: '2026-12-23T07:30:00Z', // 1:00 PM IST
+          version: 1,
+        }),
+      );
+      fixture.detectChanges();
+
+      const host = fixture.nativeElement as HTMLElement;
+      const step1Btn = host.querySelector<HTMLButtonElement>('[data-testid="step-1-btn"]')!;
+      expect(step1Btn.disabled).toBe(true);
+      expect(host.querySelector('[data-testid="departure-gate-notice"]')?.textContent).toContain(
+        'You can start travelling at 1:00 PM, 60',
+      );
+      expect(host.querySelector('[data-testid="departure-countdown"]')?.textContent).toContain(
+        'Available in 2 minutes',
+      );
+
+      // Advance 2 minutes across 1:00 PM threshold -> auto-enables without refresh
+      vi.advanceTimersByTime(120_000);
+      fixture.detectChanges();
+      expect(step1Btn.disabled).toBe(false);
+      expect(host.querySelector('[data-testid="departure-gate-notice"]')).toBeNull();
+
+      step1Btn.click();
+      const statusReq = httpMock.expectOne('/api/job-cards/21/status');
+      expect(statusReq.request.body.status).toBe('ON_THE_WAY');
+      statusReq.flush(baseJob({ status: 'ON_THE_WAY', version: 2 }));
+      fixture.detectChanges();
+
+      fixture.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

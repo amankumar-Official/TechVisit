@@ -30,10 +30,12 @@ import com.techvisit.repository.CustomerRepository;
 import com.techvisit.repository.JobCardPartRepository;
 import com.techvisit.repository.JobCardRepository;
 import com.techvisit.repository.JobStatusHistoryRepository;
+import com.techvisit.repository.RefreshTokenSessionRepository;
 import com.techvisit.repository.SparePartRepository;
 import com.techvisit.repository.UserRepository;
 import com.techvisit.security.RateLimitingFilter;
 import com.techvisit.support.AbstractMySqlIntegrationTest;
+import com.techvisit.support.MutableTestClock;
 import com.techvisit.support.RecordingTestJavaMailSender;
 import com.techvisit.util.TrackingCodeUtils;
 import java.time.Clock;
@@ -101,6 +103,9 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
     private SparePartRepository sparePartRepository;
 
     @Autowired
+    private RefreshTokenSessionRepository refreshTokenSessionRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -113,7 +118,7 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
     private TechVisitProperties properties;
 
     @Autowired
-    private Clock clock;
+    private MutableTestClock clock;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -124,6 +129,7 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        clock.reset();
         rateLimitingFilter.reset();
         transactionTemplate.executeWithoutResult(status -> {
             reviews.deleteAllInBatch();
@@ -132,6 +138,7 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
             jobCardRepository.deleteAllInBatch();
             sparePartRepository.deleteAllInBatch();
             customerRepository.deleteAllInBatch();
+            refreshTokenSessionRepository.deleteAllInBatch();
             userRepository.deleteAllInBatch();
         });
         admin = createUser("Asha Menon", "admin@techvisit.test", "admin1234", Role.ADMIN, true, null);
@@ -141,6 +148,7 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
 
     @AfterEach
     void resetLimiter() {
+        clock.reset();
         reviews.deleteAllInBatch();
         rateLimitingFilter.reset();
     }
@@ -635,6 +643,10 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
                 .andReturn();
         long ver2 = objectMapper.readTree(accept2.getResponse().getContentAsString()).get("version").asLong();
 
+        clock.setInstant(job2.getVisitStart().minus(30, ChronoUnit.MINUTES));
+        tech2Token = loginAndGetToken("tech2@techvisit.test", "tech1234");
+        ananyaToken = loginAndGetToken("ananya@example.test", "ananyaPass123");
+
         mockMvc.perform(patch("/api/job-cards/" + job2.getId() + "/status")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tech2Token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -664,6 +676,8 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
         assertThat(closedJob2.getResponse().getContentAsString()).doesNotContain("9876543210", "Secret gate code 99");
 
         // Walk-in admin phone intake creates Customer without account; unconfirmed registration cannot claim or view/cancel it
+        clock.reset();
+        String freshOtherCustomerToken = loginAndGetToken("vikram@example.test", "vikramPass123");
         String adminTokenForWalkIn = loginAndGetToken("admin@techvisit.test", "admin1234");
         MvcResult walkInCreated = mockMvc.perform(post("/api/job-cards")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminTokenForWalkIn)
@@ -718,10 +732,10 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/api/customer/bookings/" + walkInJobNumber)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + concurrentCustomerToken))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + freshOtherCustomerToken))
                 .andExpect(status().isNotFound());
         mockMvc.perform(post("/api/customer/bookings/" + walkInJobNumber + "/cancel")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + concurrentCustomerToken)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + freshOtherCustomerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("reason", "Unauthorized cancel"))))
                 .andExpect(status().isNotFound());
@@ -1034,6 +1048,10 @@ class SecurityAndPublicApiIntegrationTest extends AbstractMySqlIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("version", ver))))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("version").asLong();
+        clock.setInstant(job.getVisitStart().minus(30, ChronoUnit.MINUTES));
+        techToken = bearer(tech1);
+        owner = transactionTemplate.execute(s ->
+                bearer(jobCardRepository.findDetailByJobNumber(number).orElseThrow().getCustomer().getUser()));
         ver = objectMapper.readTree(mockMvc.perform(patch("/api/job-cards/" + job.getId() + "/status")
                         .header(HttpHeaders.AUTHORIZATION, techToken).contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("status", "ON_THE_WAY", "version", ver))))

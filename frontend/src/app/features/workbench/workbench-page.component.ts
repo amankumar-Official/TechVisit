@@ -4,6 +4,7 @@ import {
   Component,
   DestroyRef,
   OnInit,
+  computed,
   inject,
   signal,
 } from '@angular/core';
@@ -18,7 +19,7 @@ import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink } from '@angular/router';
-import { fromEvent } from 'rxjs';
+import { fromEvent, interval } from 'rxjs';
 import {
   AvailableJobCardDto,
   DEVICE_TYPE_OPTIONS,
@@ -28,7 +29,11 @@ import {
   JobSummaryDto,
 } from '../../core/models';
 import { JobCardApiService, NotificationService } from '../../core/services';
-import { StatusBadgeComponent } from '../../shared/components';
+import {
+  DepartureNoticeComponent,
+  StatusBadgeComponent,
+  computeDepartureGate,
+} from '../../shared/components';
 import {
   DeviceLabelPipe,
   InrPipe,
@@ -51,6 +56,7 @@ import {
     MatButtonModule,
     MatIconModule,
     MatPaginatorModule,
+    DepartureNoticeComponent,
     StatusBadgeComponent,
     DeviceLabelPipe,
     IssueCategoryLabelPipe,
@@ -77,7 +83,9 @@ export class WorkbenchPageComponent implements OnInit {
   protected readonly selectedTabIndex = signal<number>(0);
   protected readonly conflictBanner = signal<string | null>(null);
   protected readonly acceptingJobId = signal<number | null>(null);
+  protected readonly startingVisitId = signal<number | null>(null);
   protected readonly recentlyAcceptedId = signal<number | null>(null);
+  protected readonly nowMs = signal<number>(Date.now());
 
   protected readonly availableJobs = signal<AvailableJobCardDto[]>([]);
   protected readonly availableTotal = signal<number>(0);
@@ -102,6 +110,12 @@ export class WorkbenchPageComponent implements OnInit {
   ngOnInit(): void {
     this.loadAvailable(false);
     this.loadMyVisits(false);
+
+    interval(1000)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.nowMs.set(Date.now());
+      });
 
     if (typeof window !== 'undefined') {
       fromEvent(window, 'focus')
@@ -139,6 +153,53 @@ export class WorkbenchPageComponent implements OnInit {
     this.myVisitsPage.set(event.pageIndex);
     this.myVisitsSize.set(event.pageSize);
     this.loadMyVisits(false);
+  }
+
+  protected canStartTravelNow(visit: JobSummaryDto): boolean {
+    return computeDepartureGate(
+      visit.status,
+      visit.visitStart,
+      visit.earliestDepartureTime,
+      visit.canStartTravel,
+      this.nowMs(),
+    ).canStartNow;
+  }
+
+  startTravel(visit: JobSummaryDto): void {
+    if (this.startingVisitId() !== null || !this.canStartTravelNow(visit)) {
+      return;
+    }
+    this.conflictBanner.set(null);
+    this.startingVisitId.set(visit.id);
+    this.jobCardApi
+      .updateStatus(visit.id, {
+        status: 'ON_THE_WAY',
+        version: visit.version,
+      })
+      .subscribe({
+        next: (updated) => {
+          this.startingVisitId.set(null);
+          this.myVisits.update((list) =>
+            list.map((item) =>
+              item.id === updated.id
+                ? {
+                    ...item,
+                    status: updated.status,
+                    canStartTravel: updated.canStartTravel,
+                    earliestDepartureTime: updated.earliestDepartureTime,
+                    version: updated.version,
+                  }
+                : item,
+            ),
+          );
+          this.notifications.success(`Visit ${updated.jobNumber} updated to ON_THE_WAY.`);
+          this.loadMyVisits(true);
+        },
+        error: () => {
+          this.startingVisitId.set(null);
+          this.loadMyVisits(true);
+        },
+      });
   }
 
   refreshAll(): void {

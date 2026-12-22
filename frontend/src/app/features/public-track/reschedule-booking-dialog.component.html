@@ -1,0 +1,81 @@
+<h2 mat-dialog-title>Reschedule Visit · {{ data.jobNumber }}</h2>
+
+<mat-dialog-content class="tv-reschedule-content">
+  <p class="tv-reschedule-intro">
+    Pick a new two-hour window for <strong>{{ data.deviceBrandModel }}</strong>. Your reference,
+    reported problems, and photos stay unchanged.
+  </p>
+
+  <div class="tv-prev-slot">
+    <span class="tv-prev-slot__label">Missed Appointment Window</span>
+    <strong>{{ data.visitStart | shopWindow: data.visitEnd }}</strong>
+  </div>
+
+  <form [formGroup]="form" class="tv-reschedule-form">
+    <mat-form-field appearance="outline" class="tv-full-field">
+      <mat-label>New Visit Date</mat-label>
+      <input
+        matInput
+        [matDatepicker]="rescheduleDatePicker"
+        [min]="minDate"
+        [value]="selectedVisitDate()"
+        (dateChange)="onMaterialDateChange($event.value)"
+        (click)="rescheduleDatePicker.open()"
+        readonly
+      />
+      <mat-datepicker-toggle matIconSuffix [for]="rescheduleDatePicker" />
+      <mat-datepicker #rescheduleDatePicker />
+    </mat-form-field>
+
+    @if (slotsLoading()) {
+      <p class="tv-slot-status" role="status">Checking available slots...</p>
+    } @else if (slotsFailed()) {
+      <div class="tv-slot-error" role="alert">
+        <span>Could not load available slots.</span>
+        <button mat-stroked-button type="button" (click)="retryLoadSlots()">Try again</button>
+      </div>
+    } @else if (slots().length === 0) {
+      <div class="tv-slot-empty">
+        <p>No visit windows remain on this date.</p>
+        <button mat-stroked-button type="button" (click)="checkNextDay()">Check next day</button>
+      </div>
+    } @else {
+      <div class="tv-slot-heading">Available Time Slots (IST)</div>
+      <mat-radio-group
+        formControlName="visitStart"
+        class="tv-slot-grid"
+        aria-label="Available visit windows"
+      >
+        @for (slot of slots(); track slot.visitStart) {
+          <mat-radio-button [value]="slot.visitStart" class="tv-slot-option">
+            {{ slot.visitStart | shopWindow: slot.visitEnd : slot.timeZone : true }}
+          </mat-radio-button>
+        }
+      </mat-radio-group>
+      @if (form.controls.visitStart.touched && form.controls.visitStart.hasError('required')) {
+        <p class="tv-inline-error">Select a new time slot before confirming.</p>
+      }
+    }
+
+    @if (submitError(); as err) {
+      <div class="tv-submit-error" role="alert" data-testid="reschedule-error">
+        <mat-icon aria-hidden="true">error_outline</mat-icon>
+        <span>{{ err }}</span>
+      </div>
+    }
+  </form>
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button mat-button type="button" [disabled]="submitting()" (click)="cancel()">Cancel</button>
+  <button
+    mat-flat-button
+    color="primary"
+    type="button"
+    data-testid="confirm-reschedule-btn"
+    [disabled]="submitting() || slotsLoading() || slots().length === 0"
+    (click)="confirm()"
+  >
+    {{ submitting() ? 'Rescheduling...' : 'Confirm Reschedule' }}
+  </button>
+</mat-dialog-actions>

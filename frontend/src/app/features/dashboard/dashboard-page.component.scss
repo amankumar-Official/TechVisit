@@ -50,6 +50,48 @@
   background: #fef2f2;
 }
 
+.tv-kpi-card--interactive {
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.tv-kpi-card--amber {
+  border-color: #fcd34d;
+  background: #fffbeb;
+}
+
+.tv-kpi-card--amber mat-icon {
+  color: #b45309;
+}
+
+.tv-kpi-card--active {
+  border-color: #d97706;
+  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.25);
+}
+
+.tv-active-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.tv-active-filter-bar > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
 .tv-kpi-label {
   display: block;
   font-size: 0.76rem;

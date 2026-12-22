@@ -56,6 +56,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -101,15 +102,24 @@ public class JobCardService {
     public PageResponse<JobSummaryDto> listJobCards(
             JobStatus status,
             String search,
+            Boolean expired,
             int page,
             int size,
             TechVisitUserPrincipal caller
     ) {
         Pageable pageable = boundedPageable(page, size);
         String cleanSearch = trimToNull(search);
+        int expiredFilter = expired == null ? 0 : (expired ? 1 : 2);
 
         Page<JobCard> jobs = caller.getRole() == Role.ADMIN
-                ? jobCardRepository.findAllForAdmin(status, cleanSearch, pageable)
+                ? jobCardRepository.findAllForAdmin(
+                        status,
+                        cleanSearch,
+                        expiredFilter,
+                        JobStatus.OPEN,
+                        Instant.now(clock),
+                        pageable
+                )
                 : jobCardRepository.findAllForTechnician(
                         caller.getId(),
                         status,
@@ -298,6 +308,22 @@ public class JobCardService {
         }
 
         Instant now = Instant.now(clock);
+
+        if (current == JobStatus.ACCEPTED && target == JobStatus.ON_THE_WAY) {
+            long earlyStartMinutes = properties.getVisit().getEarlyStartMinutes();
+            Instant earliestDeparture = JobStatusPolicy.computeEarliestDepartureTime(
+                    job.getVisitStart(),
+                    earlyStartMinutes
+            );
+            if (earliestDeparture != null && now.isBefore(earliestDeparture)) {
+                DateTimeFormatter departureFmt = DateTimeFormatter.ofPattern("d MMM yyyy, h:mm a z", Locale.ENGLISH)
+                        .withZone(properties.getShop().getTimeZone());
+                throw new ConflictException(
+                        "Too early to start travel. You can start travelling at "
+                                + departureFmt.format(earliestDeparture)
+                                + ", " + earlyStartMinutes + " minutes before your scheduled visit.");
+            }
+        }
 
         if (target == JobStatus.ON_THE_WAY && job.getFirstDepartedAt() == null) {
             job.setFirstDepartedAt(now);

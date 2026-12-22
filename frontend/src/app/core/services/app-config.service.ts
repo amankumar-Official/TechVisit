@@ -70,7 +70,10 @@ export class AppConfigService {
 
     const relativePath = targetPath.slice(basePath.length);
     if (
+      relativePath === '/auth/csrf' ||
       relativePath === '/auth/login' ||
+      relativePath === '/auth/refresh' ||
+      relativePath === '/auth/logout' ||
       relativePath === '/auth/register' ||
       relativePath === '/auth/register/email-otp' ||
       relativePath === '/public/slots' ||

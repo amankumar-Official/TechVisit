@@ -1,5 +1,6 @@
 package com.techvisit.service;
 
+import com.techvisit.config.TechVisitProperties;
 import com.techvisit.dto.job.AvailableJobCardDto;
 import com.techvisit.dto.job.JobDetailResponse;
 import com.techvisit.dto.job.JobSummaryDto;
@@ -15,7 +16,10 @@ import com.techvisit.enums.Role;
 import com.techvisit.util.PricingCalculator;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,7 +27,11 @@ import org.springframework.stereotype.Component;
  * technician, and admin endpoints.
  */
 @Component
+@RequiredArgsConstructor
 public class JobMapper {
+
+    private final Clock clock;
+    private final TechVisitProperties properties;
 
     public String formatStaffReference(User technician) {
         if (technician == null || technician.getId() == null) {
@@ -67,6 +75,24 @@ public class JobMapper {
         boolean includeTechPrivate = JobStatusPolicy.isActiveAssigned(job.getStatus());
         String contactName = (isAdmin || includeTechPrivate) ? job.getContactName() : null;
         String customerPhone = isAdmin ? job.getCustomer().getPhone() : null;
+        Instant now = Instant.now(clock);
+        boolean expired = JobStatusPolicy.isExpired(
+                job.getStatus(),
+                job.getTechnician() != null,
+                job.getVisitStart(),
+                now
+        );
+        long earlyStartMinutes = properties.getVisit().getEarlyStartMinutes();
+        Instant earliestDepartureTime = JobStatusPolicy.computeEarliestDepartureTime(
+                job.getVisitStart(),
+                earlyStartMinutes
+        );
+        boolean canStartTravel = JobStatusPolicy.canStartTravelAt(
+                job.getStatus(),
+                job.getVisitStart(),
+                earlyStartMinutes,
+                now
+        );
 
         return new JobSummaryDto(
                 job.getId(),
@@ -74,6 +100,9 @@ public class JobMapper {
                 job.getDeviceType(),
                 job.getDeviceBrandModel(),
                 job.getStatus(),
+                expired,
+                canStartTravel,
+                earliestDepartureTime,
                 job.getArea(),
                 job.getCity(),
                 job.getVisitStart(),
@@ -98,6 +127,25 @@ public class JobMapper {
     ) {
         boolean includePrivate = viewerRole == Role.ADMIN || JobStatusPolicy.isActiveAssigned(job.getStatus());
         PricingCalculator.Breakdown billing = PricingCalculator.calculateForJob(job, parts);
+        Instant now = Instant.now(clock);
+        boolean expired = JobStatusPolicy.isExpired(
+                job.getStatus(),
+                job.getTechnician() != null,
+                job.getVisitStart(),
+                now
+        );
+        boolean canReschedule = expired || (viewerRole == Role.ADMIN && job.getStatus() == com.techvisit.enums.JobStatus.OPEN);
+        long earlyStartMinutes = properties.getVisit().getEarlyStartMinutes();
+        Instant earliestDepartureTime = JobStatusPolicy.computeEarliestDepartureTime(
+                job.getVisitStart(),
+                earlyStartMinutes
+        );
+        boolean canStartTravel = JobStatusPolicy.canStartTravelAt(
+                job.getStatus(),
+                job.getVisitStart(),
+                earlyStartMinutes,
+                now
+        );
 
         List<JobDetailResponse.JobDetailIssueDto> issueDtos = job.getReportedIssues().stream()
                 .map(issue -> new JobDetailResponse.JobDetailIssueDto(
@@ -143,6 +191,10 @@ public class JobMapper {
                 job.getId(),
                 job.getJobNumber(),
                 job.getStatus(),
+                expired,
+                canReschedule,
+                canStartTravel,
+                earliestDepartureTime,
                 job.getDeviceType(),
                 job.getDeviceBrandModel(),
                 includePrivate ? job.getSerialOrImei() : null,
@@ -232,6 +284,13 @@ public class JobMapper {
                 job.getStatus(),
                 job.getFirstDepartedAt()
         );
+        boolean expired = JobStatusPolicy.isExpired(
+                job.getStatus(),
+                job.getTechnician() != null,
+                job.getVisitStart(),
+                Instant.now(clock)
+        );
+        boolean canReschedule = owner && expired;
 
         return new PublicTrackResponse(
                 job.getJobNumber(),
@@ -239,6 +298,8 @@ public class JobMapper {
                 job.getDeviceBrandModel(),
                 job.getStatus(),
                 canCancel,
+                expired,
+                canReschedule,
                 job.getVisitStart(),
                 job.getVisitEnd(),
                 techDto,
@@ -260,7 +321,8 @@ public class JobMapper {
                 job.getUpdatedAt(),
                 owner ? review : null,
                 owner ? ownerTrackingCode : null,
-                quoteApprovalOtp
+                quoteApprovalOtp,
+                job.getVersion()
         );
     }
 }

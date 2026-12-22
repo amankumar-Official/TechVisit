@@ -2,6 +2,7 @@ package com.techvisit.support;
 
 import java.security.SecureRandom;
 import java.util.Base64;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -11,6 +12,7 @@ import org.springframework.test.context.DynamicPropertySource;
  * Generates a fresh ephemeral HMAC key per test JVM so no JWT secret is committed in config files.
  */
 @ActiveProfiles("test")
+@Import(MutableTestClock.Config.class)
 public abstract class AbstractMySqlIntegrationTest {
 
     private static final String EPHEMERAL_TEST_JWT_SECRET = generateEphemeralJwtSecret();

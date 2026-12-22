@@ -8,7 +8,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
@@ -22,7 +22,6 @@ import {
   AuthService,
   LoadingService,
   NavigationService,
-  NotificationService,
 } from './core/services';
 
 @Component({
@@ -51,7 +50,6 @@ export class App {
   protected readonly authService = inject(AuthService);
   protected readonly loadingService = inject(LoadingService);
   protected readonly navigation = inject(NavigationService);
-  private readonly notifications = inject(NotificationService);
 
   protected readonly isHandset = toSignal(
     this.breakpointObserver.observe('(max-width: 768px)').pipe(map((state) => state.matches)),
@@ -64,10 +62,16 @@ export class App {
   constructor() {
     this.scroller.setOffset(() => [0, this.isHandset() ? 64 : 76]);
     effect(() => {
+      if (!this.showStaffShell()) {
+        this.drawerOpened.set(false);
+        return;
+      }
       // Only depend on viewport mode and auth state so opening the mobile drawer manually
       // does not track MatDrawer._opened and get immediately reversed.
-      const openByDefault = this.showStaffShell() && !this.isHandset();
-      this.drawerOpened.set(openByDefault);
+      this.drawerOpened.set(!this.isHandset());
+    });
+    this.authService.remoteLogout$.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.drawerOpened.set(false);
     });
   }
 
@@ -86,8 +90,16 @@ export class App {
   }
 
   protected onLogout(): void {
-    this.authService.logout(true);
-    this.notifications.info('Signed out of TechVisit.');
-    this.drawerOpened.set(false);
+    if (this.authService.loggingOut()) {
+      return;
+    }
+    this.authService.logout(true).subscribe({
+      next: () => {
+        this.drawerOpened.set(false);
+      },
+      error: () => {
+        // Error toast is already surfaced by AuthService.logout; keep active session.
+      },
+    });
   }
 }

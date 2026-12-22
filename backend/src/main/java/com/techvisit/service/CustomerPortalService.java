@@ -1,7 +1,9 @@
 package com.techvisit.service;
 
+import com.techvisit.config.TechVisitProperties;
 import com.techvisit.dto.customer.CustomerPaymentRequest;
 import com.techvisit.dto.customer.CustomerProfileResponse;
+import com.techvisit.dto.customer.CustomerRescheduleRequest;
 import com.techvisit.dto.publicapi.CancelBookingRequest;
 import com.techvisit.dto.publicapi.PublicTrackResponse;
 import com.techvisit.dto.review.ReviewDtos.Score;
@@ -12,6 +14,7 @@ import com.techvisit.entity.JobStatusHistory;
 import com.techvisit.entity.User;
 import com.techvisit.enums.ActorType;
 import com.techvisit.enums.JobEventType;
+import com.techvisit.enums.JobStatus;
 import com.techvisit.exception.ConflictException;
 import com.techvisit.exception.ResourceNotFoundException;
 import com.techvisit.repository.CustomerRepository;
@@ -22,11 +25,16 @@ import com.techvisit.repository.UserRepository;
 import com.techvisit.security.TechVisitUserPrincipal;
 import com.techvisit.security.TrackingCodeCipher;
 import com.techvisit.util.PricingCalculator;
+import com.techvisit.util.ShopWindowUtils;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -47,8 +55,10 @@ public class CustomerPortalService {
     private final JobCardPartRepository jobCardPartRepository;
     private final JobStatusHistoryRepository historyRepository;
     private final PublicBookingService publicBookingService;
+    private final ShopCapacityService shopCapacityService;
     private final JobMapper jobMapper;
     private final ReviewService reviews;
+    private final TechVisitProperties properties;
     private final TrackingCodeCipher trackingCodeCipher;
     private final Clock clock;
 
@@ -117,6 +127,79 @@ public class CustomerPortalService {
                 .orElseThrow(() -> new ResourceNotFoundException(BOOKING_NOT_FOUND));
         User actor = userRepository.getReferenceById(caller.getId());
         return publicBookingService.cancelLockedJob(locked, request, actor);
+    }
+
+    @Transactional
+    public PublicTrackResponse rescheduleMyBooking(
+            String jobNumber,
+            CustomerRescheduleRequest request,
+            TechVisitUserPrincipal caller
+    ) {
+        ZoneId shopZone = properties.getShop().getTimeZone();
+        ShopWindowUtils.SlotWindow window = ShopWindowUtils.validateFutureShopWindow(
+                request.visitStart(),
+                shopZone,
+                clock
+        );
+
+        // Maintain consistent global lock ordering: technicians first, then job card.
+        List<User> activeTechnicians = shopCapacityService.lockActiveTechnicians();
+
+        String normalizedJobNumber = jobNumber == null ? "" : jobNumber.trim().toUpperCase(Locale.ROOT);
+        JobCard ownedJob = jobCardRepository.findDetailByJobNumberAndCustomerUserId(normalizedJobNumber, caller.getId())
+                .orElseThrow(() -> new ResourceNotFoundException(BOOKING_NOT_FOUND));
+        JobCard locked = jobCardRepository.findByIdForUpdate(ownedJob.getId())
+                .orElseThrow(() -> new ResourceNotFoundException(BOOKING_NOT_FOUND));
+
+        if (locked.getCustomer().getUser() == null
+                || !Objects.equals(locked.getCustomer().getUser().getId(), caller.getId())) {
+            throw new ResourceNotFoundException(BOOKING_NOT_FOUND);
+        }
+
+        if (request.version() != null && !Objects.equals(locked.getVersion(), request.version())) {
+            throw new ConflictException("This booking was updated concurrently. Refresh and try again.");
+        }
+
+        if (locked.getStatus() != JobStatus.OPEN || locked.getTechnician() != null) {
+            throw new ConflictException("Only unassigned open bookings whose visit window passed can be rescheduled.");
+        }
+
+        Instant now = Instant.now(clock);
+        if (!JobStatusPolicy.isExpired(locked.getStatus(), locked.getTechnician() != null, locked.getVisitStart(), now)) {
+            throw new ConflictException("Only missed visits past their scheduled start time can be rescheduled here.");
+        }
+
+        shopCapacityService.assertWindowHasCapacity(
+                activeTechnicians.size(),
+                window.visitStart(),
+                window.visitEnd(),
+                locked.getId()
+        );
+
+        DateTimeFormatter windowFmt = DateTimeFormatter.ofPattern("dd MMM yyyy, h:mm a", Locale.ENGLISH)
+                .withZone(shopZone);
+        String previousWindow = windowFmt.format(locked.getVisitStart()) + " - " + windowFmt.format(locked.getVisitEnd());
+        String nextWindow = windowFmt.format(window.visitStart()) + " - " + windowFmt.format(window.visitEnd());
+
+        locked.setVisitStart(window.visitStart());
+        locked.setVisitEnd(window.visitEnd());
+        locked.setUpdatedAt(now);
+        locked = jobCardRepository.saveAndFlush(locked);
+
+        JobStatusHistory rescheduledEvent = new JobStatusHistory();
+        rescheduledEvent.setJobCard(locked);
+        rescheduledEvent.setEventType(JobEventType.RESCHEDULED);
+        rescheduledEvent.setStatus(JobStatus.OPEN);
+        rescheduledEvent.setNote(
+                "Missed visit (" + previousWindow + ") rescheduled by customer to " + nextWindow + "."
+        );
+        rescheduledEvent.setInternalOnly(false);
+        rescheduledEvent.setActorType(ActorType.CUSTOMER);
+        rescheduledEvent.setUpdatedBy(userRepository.getReferenceById(caller.getId()));
+        rescheduledEvent.setChangedAt(now);
+        historyRepository.saveAndFlush(rescheduledEvent);
+
+        return publicBookingService.loadPublicTrackResponse(locked, true);
     }
 
     @Transactional

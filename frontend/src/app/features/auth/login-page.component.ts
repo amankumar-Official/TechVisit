@@ -196,6 +196,11 @@ export class LoginPageComponent {
             void this.router.navigate(['/book'], { queryParams: this.selection.query });
             return;
           }
+          const returnUrl = this.route?.snapshot?.queryParamMap?.get('returnUrl');
+          if (returnUrl && returnUrl.startsWith('/') && !returnUrl.startsWith('//')) {
+            void this.router.navigateByUrl(returnUrl);
+            return;
+          }
           const destination =
             res.role === 'ADMIN'
               ? '/dashboard'

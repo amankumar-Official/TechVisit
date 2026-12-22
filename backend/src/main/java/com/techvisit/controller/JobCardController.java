@@ -71,11 +71,12 @@ public class JobCardController {
     public ResponseEntity<PageResponse<JobSummaryDto>> list(
             @RequestParam(required = false) JobStatus status,
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) Boolean expired,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
         return ResponseEntity.ok(
-                jobCardService.listJobCards(status, search, page, size, SecurityUtils.requireCurrentUser())
+                jobCardService.listJobCards(status, search, expired, page, size, SecurityUtils.requireCurrentUser())
         );
     }
 

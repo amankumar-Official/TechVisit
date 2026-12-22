@@ -59,9 +59,10 @@ function handleHttpStatus(
   notifications: NotificationService,
 ): void {
   if (err.status === 401 && config.isProtectedStaffApiRequest(requestUrl)) {
-    const hadSession = authService.isAuthenticated();
-    authService.logout(true);
+    const hadSession = authService.isAuthenticated() || authService.consumeExpiredSessionFlag();
+    authService.clearSession();
     if (hadSession || !isSilentRead) {
+      authService.redirectToLogin();
       notifications.error('Your session expired or is unauthorized. Please sign in again.');
     }
     return;

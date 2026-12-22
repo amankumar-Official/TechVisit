@@ -1,6 +1,7 @@
 package com.techvisit.service;
 
 import com.techvisit.enums.JobStatus;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.Set;
@@ -49,6 +50,33 @@ public final class JobStatusPolicy {
     public static boolean canCancelBeforeDeparture(JobStatus status, Instant firstDepartedAt) {
         return status == JobStatus.OPEN
                 || (status == JobStatus.ACCEPTED && firstDepartedAt == null);
+    }
+
+    public static boolean isExpired(JobStatus status, boolean hasTechnician, Instant visitStart, Instant now) {
+        return status == JobStatus.OPEN
+                && !hasTechnician
+                && visitStart != null
+                && visitStart.isBefore(now);
+    }
+
+    public static Instant computeEarliestDepartureTime(Instant visitStart, long earlyStartMinutes) {
+        if (visitStart == null) {
+            return null;
+        }
+        return visitStart.minus(Duration.ofMinutes(Math.max(0, earlyStartMinutes)));
+    }
+
+    public static boolean canStartTravelAt(
+            JobStatus status,
+            Instant visitStart,
+            long earlyStartMinutes,
+            Instant now
+    ) {
+        if (status != JobStatus.ACCEPTED || visitStart == null || now == null) {
+            return false;
+        }
+        Instant earliest = computeEarliestDepartureTime(visitStart, earlyStartMinutes);
+        return earliest == null || !now.isBefore(earliest);
     }
 
     public static boolean canPatchStatus(JobStatus current, JobStatus target) {

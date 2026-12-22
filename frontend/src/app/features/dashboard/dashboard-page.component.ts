@@ -77,6 +77,7 @@ export class DashboardPageComponent implements OnInit {
   protected readonly totalElements = signal<number>(0);
   protected readonly pageIndex = signal<number>(0);
   protected readonly pageSize = signal<number>(20);
+  protected readonly expiredFilterActive = signal<boolean>(false);
 
   readonly filterForm = this.fb.group({
     status: this.fb.control<JobStatus | ''>(''),
@@ -90,11 +91,25 @@ export class DashboardPageComponent implements OnInit {
   }
 
   applyFilters(): void {
+    if (this.filterForm.controls.status.value) {
+      this.expiredFilterActive.set(false);
+    }
+    this.pageIndex.set(0);
+    this.loadJobs();
+  }
+
+  toggleExpiredFilter(): void {
+    const next = !this.expiredFilterActive();
+    this.expiredFilterActive.set(next);
+    if (next) {
+      this.filterForm.controls.status.setValue('');
+    }
     this.pageIndex.set(0);
     this.loadJobs();
   }
 
   clearFilters(): void {
+    this.expiredFilterActive.set(false);
     this.filterForm.reset({ status: '', search: '' });
     this.pageIndex.set(0);
     this.loadJobs();
@@ -172,6 +187,7 @@ export class DashboardPageComponent implements OnInit {
     this.jobCardApi
       .list({
         status: raw.status,
+        expired: this.expiredFilterActive() ? true : null,
         search: raw.search,
         page: this.pageIndex(),
         size: this.pageSize(),

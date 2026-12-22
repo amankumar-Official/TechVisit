@@ -18,9 +18,10 @@ import { MatDividerModule } from '@angular/material/divider';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { RouterLink } from '@angular/router';
 import { filter, interval } from 'rxjs';
 import { JobStatus, PublicTrackResponse } from '../../core/models';
-import { NotificationService, PublicBookingApiService } from '../../core/services';
+import { AuthService, NotificationService, PublicBookingApiService } from '../../core/services';
 import {
   ConfirmDialogComponent,
   ConfirmDialogData,
@@ -42,6 +43,7 @@ import {
   imports: [
     RatingComponent,
     ReactiveFormsModule,
+    RouterLink,
     MatCardModule,
     MatFormFieldModule,
     MatInputModule,
@@ -61,6 +63,7 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TrackPageComponent implements OnInit {
+  protected readonly authService = inject(AuthService);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly bookingApi = inject(PublicBookingApiService);
   private readonly notifications = inject(NotificationService);

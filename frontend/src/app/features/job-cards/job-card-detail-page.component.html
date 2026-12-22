@@ -41,7 +41,7 @@
           }
         </mat-card-subtitle>
         <div class="tv-header-badge">
-          <app-status-badge [jobStatus]="detail.status" />
+          <app-status-badge [jobStatus]="detail.status" [expired]="detail.expired ?? false" />
         </div>
       </mat-card-header>
 
@@ -222,6 +222,15 @@
             </span>
           </mat-card-header>
           <mat-card-content class="tv-form-stack">
+            @if (detail.status === 'ACCEPTED') {
+              <app-departure-notice
+                [visitStart]="detail.visitStart"
+                [visitEnd]="detail.visitEnd"
+                [earliestDepartureTime]="detail.earliestDepartureTime"
+                [canStartTravel]="detail.canStartTravel"
+                [nowMs]="nowMs()"
+              />
+            }
             <form [formGroup]="statusNoteForm" class="tv-form-stack">
               <mat-form-field appearance="outline">
                 <mat-label>Optional Travel Note</mat-label>
@@ -241,7 +250,11 @@
               type="button"
               class="tv-fit-btn"
               data-testid="step-1-btn"
-              [disabled]="step1State !== 'active' || stageSubmitting()"
+              [disabled]="
+                step1State !== 'active' ||
+                (step1State === 'active' && !canStartTravelNow()) ||
+                stageSubmitting()
+              "
               (click)="advanceStage('ON_THE_WAY')"
             >
               <mat-icon aria-hidden="true">directions_car</mat-icon>

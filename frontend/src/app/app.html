@@ -47,6 +47,7 @@
             type="button"
             class="tv-logout-btn"
             aria-label="Logout"
+            [disabled]="authService.loggingOut()"
             (click)="onLogout()"
           >
             <mat-icon aria-hidden="true">logout</mat-icon>
@@ -55,6 +56,10 @@
             }
           </button>
         </div>
+      } @else if (authService.restoring()) {
+        <span class="tv-staff-badge" role="status" data-testid="session-restoring-indicator">
+          <span class="tv-staff-name">Checking session...</span>
+        </span>
       } @else if (!isHandset()) {
         <nav class="tv-header-actions" aria-label="Primary navigation">
           <a mat-button class="tv-nav-link" routerLink="/track" routerLinkActive="tv-active-nav">
@@ -68,7 +73,7 @@
     </div>
   </mat-toolbar>
 
-  @if (loadingService.isLoading()) {
+  @if (loadingService.isLoading() || authService.restoring()) {
     <mat-progress-bar
       mode="indeterminate"
       class="tv-global-progress"
@@ -82,7 +87,7 @@
       class="tv-sidenav"
       [mode]="isHandset() ? 'over' : 'side'"
       [opened]="drawerOpened()"
-      (openedChange)="onDrawerOpenedChange($event)"
+      (openedChange)="onDrawerOpenedChange(drawer.opened)"
       [attr.aria-label]="showStaffShell() ? 'Staff navigation drawer' : 'Navigation drawer'"
     >
       <mat-nav-list>

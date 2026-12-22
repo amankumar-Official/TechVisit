@@ -1,25 +1,33 @@
 package com.techvisit.service;
 
+import com.techvisit.config.TechVisitProperties;
+import com.techvisit.dto.auth.AuthMeResponse;
 import com.techvisit.dto.auth.LoginRequest;
 import com.techvisit.dto.auth.LoginResponse;
 import com.techvisit.dto.auth.RegisterCustomerRequest;
 import com.techvisit.dto.auth.RegisterCustomerResponse;
 import com.techvisit.entity.Customer;
 import com.techvisit.entity.JobCard;
+import com.techvisit.entity.RefreshTokenSession;
 import com.techvisit.entity.User;
 import com.techvisit.enums.Role;
 import com.techvisit.exception.ConflictException;
 import com.techvisit.exception.UnauthorizedException;
 import com.techvisit.repository.CustomerRepository;
 import com.techvisit.repository.JobCardRepository;
+import com.techvisit.repository.RefreshTokenSessionRepository;
 import com.techvisit.repository.UserRepository;
 import com.techvisit.security.JwtService;
 import com.techvisit.security.TechVisitUserPrincipal;
 import com.techvisit.util.PhoneNormalizer;
 import com.techvisit.util.TrackingCodeUtils;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
 import java.util.Locale;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -33,16 +41,26 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class AuthService {
 
+    private static final int REFRESH_TOKEN_BYTES = 32;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final Base64.Encoder URL_ENCODER = Base64.getUrlEncoder().withoutPadding();
+
+    public record IssuedSession(LoginResponse response, String rawRefreshToken) {
+    }
+
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
     private final UserRepository userRepository;
     private final CustomerRepository customerRepository;
     private final JobCardRepository jobCardRepository;
+    private final RefreshTokenSessionRepository refreshTokenSessionRepository;
     private final PasswordEncoder passwordEncoder;
     private final EmailOtpService emailOtpService;
+    private final TechVisitProperties properties;
     private final Clock clock;
 
-    public LoginResponse login(LoginRequest request) {
+    @Transactional
+    public IssuedSession loginWithRefreshSession(LoginRequest request) {
         try {
             Authentication authentication = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(
@@ -54,16 +72,99 @@ public class AuthService {
             if (!principal.isActive()) {
                 throw new UnauthorizedException("Account is inactive.");
             }
-            String token = jwtService.generateToken(principal);
-            return new LoginResponse(
-                    token,
-                    principal.getEmail(),
-                    principal.getFullName(),
-                    principal.getRole()
-            );
+            User user = userRepository.findById(principal.getId())
+                    .orElseThrow(() -> new UnauthorizedException("Invalid user account."));
+            return issueSessionForUser(user, UUID.randomUUID().toString());
         } catch (AuthenticationException ex) {
             throw new UnauthorizedException("Invalid email or password.");
         }
+    }
+
+    @Transactional(noRollbackFor = UnauthorizedException.class)
+    public IssuedSession refreshSession(String rawRefreshToken) {
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            throw new UnauthorizedException("Refresh session is missing.");
+        }
+        String tokenHash = TrackingCodeUtils.sha256Hex(rawRefreshToken);
+        RefreshTokenSession existing = refreshTokenSessionRepository.findByTokenHashForUpdate(tokenHash)
+                .orElseThrow(() -> new UnauthorizedException("Invalid or expired refresh session."));
+
+        Instant now = Instant.now(clock);
+        if (existing.getRevokedAt() != null) {
+            refreshTokenSessionRepository.revokeFamily(existing.getFamilyId(), now);
+            throw new UnauthorizedException("Refresh session has been revoked.");
+        }
+        if (!existing.getExpiresAt().isAfter(now)) {
+            existing.setRevokedAt(now);
+            refreshTokenSessionRepository.save(existing);
+            throw new UnauthorizedException("Refresh session has expired.");
+        }
+
+        User user = existing.getUser();
+        if (!user.isActive()) {
+            refreshTokenSessionRepository.revokeAllActiveForUser(user.getId(), now);
+            throw new UnauthorizedException("Account is inactive.");
+        }
+
+        IssuedSession next = issueSessionForUser(user, existing.getFamilyId());
+        existing.setRevokedAt(now);
+        existing.setReplacedByHash(TrackingCodeUtils.sha256Hex(next.rawRefreshToken()));
+        refreshTokenSessionRepository.save(existing);
+        return next;
+    }
+
+    @Transactional
+    public void logoutSession(String rawRefreshToken) {
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            return;
+        }
+        String tokenHash = TrackingCodeUtils.sha256Hex(rawRefreshToken);
+        refreshTokenSessionRepository.findByTokenHash(tokenHash).ifPresent(session ->
+                refreshTokenSessionRepository.revokeFamily(session.getFamilyId(), Instant.now(clock))
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public AuthMeResponse getCurrentUser(TechVisitUserPrincipal principal) {
+        if (principal == null) {
+            throw new UnauthorizedException("Authentication required.");
+        }
+        User user = userRepository.findById(principal.getId())
+                .filter(User::isActive)
+                .orElseThrow(() -> new UnauthorizedException("Account is inactive or unavailable."));
+        return new AuthMeResponse(user.getEmail(), user.getFullName(), user.getRole());
+    }
+
+    private IssuedSession issueSessionForUser(User user, String familyId) {
+        TechVisitUserPrincipal principal = new TechVisitUserPrincipal(user);
+        String accessToken = jwtService.generateToken(principal);
+        String rawRefreshToken = generateOpaqueRefreshToken();
+        Instant now = Instant.now(clock);
+        long expiryDays = Math.max(1L, properties.getAuth().getRefreshExpirationDays());
+
+        RefreshTokenSession session = new RefreshTokenSession();
+        session.setUser(user);
+        session.setTokenHash(TrackingCodeUtils.sha256Hex(rawRefreshToken));
+        session.setFamilyId(familyId);
+        session.setCreatedAt(now);
+        session.setExpiresAt(now.plus(expiryDays, ChronoUnit.DAYS));
+        refreshTokenSessionRepository.saveAndFlush(session);
+
+        return new IssuedSession(
+                new LoginResponse(
+                        accessToken,
+                        user.getEmail(),
+                        user.getFullName(),
+                        user.getRole()
+                ),
+                rawRefreshToken
+        );
+    }
+
+    private String generateOpaqueRefreshToken() {
+        byte[] bytes = new byte[REFRESH_TOKEN_BYTES];
+        SECURE_RANDOM.nextBytes(bytes);
+        return URL_ENCODER.encodeToString(bytes);
     }
 
     /**

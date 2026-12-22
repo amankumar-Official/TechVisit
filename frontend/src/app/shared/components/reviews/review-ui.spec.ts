@@ -117,6 +117,9 @@ describe('Reviews', () => {
     el.querySelector<HTMLButtonElement>('.prompt button')!.click();
     fixture.detectChanges();
     await fixture.whenStable();
+    expect(el.querySelector('[data-testid="review-visibility-notice"]')?.textContent).toContain(
+      'Your name, rating, and written feedback appear publicly',
+    );
     el.querySelectorAll<HTMLInputElement>('input[type=radio]')[4].click();
     fixture.detectChanges();
     el.querySelector<HTMLButtonElement>('[type=submit]')!.click();

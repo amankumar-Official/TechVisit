@@ -40,6 +40,12 @@ export interface LoginResponse {
   role: Role;
 }
 
+export interface AuthMeResponse {
+  email: string;
+  fullName: string;
+  role: Role;
+}
+
 export interface AuthSession {
   token: string;
   email: string;

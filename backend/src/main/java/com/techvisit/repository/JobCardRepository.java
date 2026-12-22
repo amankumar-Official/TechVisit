@@ -127,6 +127,11 @@ public interface JobCardRepository extends JpaRepository<JobCard, Long> {
             LEFT JOIN j.technician t
             WHERE (:status IS NULL OR j.status = :status)
               AND (
+                :expiredFilter = 0
+                OR (:expiredFilter = 1 AND j.status = :openStatus AND j.technician IS NULL AND j.visitStart < :now)
+                OR (:expiredFilter = 2 AND NOT (j.status = :openStatus AND j.technician IS NULL AND j.visitStart < :now))
+              )
+              AND (
                 :search IS NULL
                 OR LOWER(j.jobNumber) LIKE LOWER(CONCAT('%', :search, '%'))
                 OR LOWER(j.deviceBrandModel) LIKE LOWER(CONCAT('%', :search, '%'))
@@ -141,6 +146,9 @@ public interface JobCardRepository extends JpaRepository<JobCard, Long> {
     Page<JobCard> findAllForAdmin(
             @Param("status") JobStatus status,
             @Param("search") String search,
+            @Param("expiredFilter") int expiredFilter,
+            @Param("openStatus") JobStatus openStatus,
+            @Param("now") Instant now,
             Pageable pageable
     );
 

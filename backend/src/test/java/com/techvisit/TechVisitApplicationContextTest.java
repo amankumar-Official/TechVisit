@@ -61,7 +61,8 @@ class TechVisitApplicationContextTest extends AbstractMySqlIntegrationTest {
                         "JobStatusHistory",
                         "SparePart",
                         "JobCardPart",
-                        "RepairReview"
+                        "RepairReview",
+                        "RefreshTokenSession"
                 );
     }
 

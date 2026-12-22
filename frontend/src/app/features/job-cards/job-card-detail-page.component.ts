@@ -29,7 +29,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Subject, catchError, map, of, switchMap, tap } from 'rxjs';
+import { Subject, catchError, interval, map, of, switchMap, tap } from 'rxjs';
 import {
   IssueOutcome,
   JobDetailIssueDto,
@@ -51,8 +51,10 @@ import {
   ConfirmDialogComponent,
   ConfirmDialogData,
   ConfirmDialogResult,
+  DepartureNoticeComponent,
   StatusBadgeComponent,
   TimelineCardComponent,
+  computeDepartureGate,
 } from '../../shared/components';
 import {
   DeviceLabelPipe,
@@ -91,6 +93,7 @@ interface IssueControlPair {
     MatSelectModule,
     MatCheckboxModule,
     MatRadioModule,
+    DepartureNoticeComponent,
     StatusBadgeComponent,
     TimelineCardComponent,
     DeviceLabelPipe,
@@ -141,6 +144,7 @@ export class JobCardDetailPageComponent implements OnInit {
   protected readonly detailLoading = signal<boolean>(false);
   protected readonly savingIssueId = signal<string | null>(null);
   protected readonly earlyCloseExpanded = signal<boolean>(false);
+  protected readonly nowMs = signal<number>(Date.now());
 
   protected readonly techSteps: ReadonlyArray<{ readonly num: 1 | 2 | 3 | 4 | 5 | 6; readonly label: string }> = [
     { num: 1, label: 'Start Travel' },
@@ -160,6 +164,20 @@ export class JobCardDetailPageComponent implements OnInit {
   private activeScheduleDateIso = this.minDateIso;
 
   protected readonly backRoute = computed(() => this.authService.defaultLandingRoute());
+
+  protected readonly canStartTravelNow = computed(() => {
+    const current = this.job();
+    if (!current) {
+      return false;
+    }
+    return computeDepartureGate(
+      current.status,
+      current.visitStart,
+      current.earliestDepartureTime,
+      current.canStartTravel,
+      this.nowMs(),
+    ).canStartNow;
+  });
 
   protected readonly isTechActiveView = computed(() => {
     const current = this.job();
@@ -350,6 +368,12 @@ export class JobCardDetailPageComponent implements OnInit {
   });
 
   ngOnInit(): void {
+    interval(1000)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.nowMs.set(Date.now());
+      });
+
     this.partForm.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
       this.pendingPartRequestKey = null;
       this.pendingRetryActive.set(false);
@@ -431,6 +455,9 @@ export class JobCardDetailPageComponent implements OnInit {
       (current.status === 'ACCEPTED' && targetStatus === 'ON_THE_WAY') ||
       (current.status === 'ON_THE_WAY' && targetStatus === 'ON_SITE');
     if (!validStepTransition) {
+      return;
+    }
+    if (targetStatus === 'ON_THE_WAY' && !this.canStartTravelNow()) {
       return;
     }
     if (this.statusNoteForm.invalid) {

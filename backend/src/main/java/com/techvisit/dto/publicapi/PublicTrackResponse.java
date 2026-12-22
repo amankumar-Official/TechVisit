@@ -17,6 +17,8 @@ public record PublicTrackResponse(
         String deviceBrandModel,
         JobStatus status,
         boolean canCancel,
+        boolean expired,
+        boolean canReschedule,
         Instant visitStart,
         Instant visitEnd,
         PublicTechnicianDto technician,
@@ -38,7 +40,8 @@ public record PublicTrackResponse(
         Instant updatedAt,
         Own review,
         String trackingCode,
-        String quoteApprovalOtp
+        String quoteApprovalOtp,
+        Long version
 ) {
     public record PublicTechnicianDto(String displayName, String staffReference, Score rating) {
     }

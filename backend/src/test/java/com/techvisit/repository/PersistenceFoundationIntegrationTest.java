@@ -18,6 +18,13 @@ import com.techvisit.enums.JobEventType;
 import com.techvisit.enums.JobStatus;
 import com.techvisit.enums.QuoteDecision;
 import com.techvisit.enums.Role;
+import com.techvisit.repository.CustomerRepository;
+import com.techvisit.repository.JobCardPartRepository;
+import com.techvisit.repository.JobCardRepository;
+import com.techvisit.repository.JobStatusHistoryRepository;
+import com.techvisit.repository.RefreshTokenSessionRepository;
+import com.techvisit.repository.SparePartRepository;
+import com.techvisit.repository.UserRepository;
 import com.techvisit.support.AbstractMySqlIntegrationTest;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -59,6 +66,9 @@ class PersistenceFoundationIntegrationTest extends AbstractMySqlIntegrationTest 
     private JobCardPartRepository jobCardPartRepository;
 
     @Autowired
+    private RefreshTokenSessionRepository refreshTokenSessionRepository;
+
+    @Autowired
     private TransactionTemplate transactionTemplate;
 
     @PersistenceContext
@@ -72,6 +82,7 @@ class PersistenceFoundationIntegrationTest extends AbstractMySqlIntegrationTest 
             jobCardRepository.deleteAllInBatch();
             sparePartRepository.deleteAllInBatch();
             customerRepository.deleteAllInBatch();
+            refreshTokenSessionRepository.deleteAllInBatch();
             userRepository.deleteAllInBatch();
         });
     }

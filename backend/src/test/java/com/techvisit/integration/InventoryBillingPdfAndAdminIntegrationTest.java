@@ -27,12 +27,14 @@ import com.techvisit.repository.CustomerRepository;
 import com.techvisit.repository.JobCardPartRepository;
 import com.techvisit.repository.JobCardRepository;
 import com.techvisit.repository.JobStatusHistoryRepository;
+import com.techvisit.repository.RefreshTokenSessionRepository;
 import com.techvisit.repository.SparePartRepository;
 import com.techvisit.repository.UserRepository;
 import com.techvisit.security.RateLimitingFilter;
 import com.techvisit.security.TrackingCodeCipher;
 import com.techvisit.service.DashboardService;
 import com.techvisit.support.AbstractMySqlIntegrationTest;
+import com.techvisit.support.MutableTestClock;
 import com.techvisit.util.TrackingCodeUtils;
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -99,6 +101,9 @@ class InventoryBillingPdfAndAdminIntegrationTest extends AbstractMySqlIntegratio
     private SparePartRepository sparePartRepository;
 
     @Autowired
+    private RefreshTokenSessionRepository refreshTokenSessionRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -111,7 +116,7 @@ class InventoryBillingPdfAndAdminIntegrationTest extends AbstractMySqlIntegratio
     private TechVisitProperties properties;
 
     @Autowired
-    private Clock clock;
+    private MutableTestClock clock;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -124,6 +129,7 @@ class InventoryBillingPdfAndAdminIntegrationTest extends AbstractMySqlIntegratio
 
     @BeforeEach
     void setUp() throws Exception {
+        clock.reset();
         rateLimitingFilter.reset();
         transactionTemplate.executeWithoutResult(status -> {
             jobCardPartRepository.deleteAllInBatch();
@@ -131,6 +137,7 @@ class InventoryBillingPdfAndAdminIntegrationTest extends AbstractMySqlIntegratio
             jobCardRepository.deleteAllInBatch();
             sparePartRepository.deleteAllInBatch();
             customerRepository.deleteAllInBatch();
+            refreshTokenSessionRepository.deleteAllInBatch();
             userRepository.deleteAllInBatch();
         });
         createUser("Asha Menon", "admin@techvisit.test", "admin1234", Role.ADMIN, null);
@@ -144,6 +151,7 @@ class InventoryBillingPdfAndAdminIntegrationTest extends AbstractMySqlIntegratio
 
     @AfterEach
     void resetLimiter() {
+        clock.reset();
         rateLimitingFilter.reset();
     }
 
@@ -410,6 +418,7 @@ class InventoryBillingPdfAndAdminIntegrationTest extends AbstractMySqlIntegratio
                 .andExpect(status().isConflict());
 
         // Tech1 completes the repair with exact billing example: 2 * 350.50 + 299 = 1000, 18% tax = 180, total = 1180, advance = 250, due = 930
+        advanceToDepartureWindow(slot16);
         ver = patchStatus(jobId, "ON_THE_WAY", ver, tech1Token);
         ver = patchStatus(jobId, "ON_SITE", ver, tech1Token);
         ver = approveQuote(jobId, "Dry thermal paste", new BigDecimal("1500.00"), ver, tech1Token);
@@ -530,6 +539,9 @@ class InventoryBillingPdfAndAdminIntegrationTest extends AbstractMySqlIntegratio
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalRevenue").isNumber());
 
+        clock.reset();
+        adminToken = login("admin@techvisit.test", "admin1234");
+        tech2Token = login("tech2@techvisit.test", "tech1234");
         verifyLocalDateBoundaryMetrics();
     }
 
@@ -593,6 +605,7 @@ class InventoryBillingPdfAndAdminIntegrationTest extends AbstractMySqlIntegratio
         v = acceptedJson.get("version").asLong();
         String issue1 = acceptedJson.get("issues").get(0).get("issueId").asString();
 
+        advanceToDepartureWindow(slot1);
         v = patchStatus(jobId, "ON_THE_WAY", v, tech1Token);
         v = patchStatus(jobId, "ON_SITE", v, tech1Token);
         v = approveQuote(jobId, "Battery worn out; display inverter needs inspection", new BigDecimal("2000.00"), v, tech1Token);
@@ -646,6 +659,7 @@ class InventoryBillingPdfAndAdminIntegrationTest extends AbstractMySqlIntegratio
                 .andReturn();
         v = objectMapper.readTree(revisitRes.getResponse().getContentAsString()).get("version").asLong();
 
+        advanceToDepartureWindow(slot2);
         v = patchStatus(jobId, "ON_THE_WAY", v, tech1Token);
         v = patchStatus(jobId, "ON_SITE", v, tech1Token);
 
@@ -914,6 +928,13 @@ class InventoryBillingPdfAndAdminIntegrationTest extends AbstractMySqlIntegratio
                 .andExpect(status().isOk())
                 .andReturn();
         return objectMapper.readTree(res.getResponse().getContentAsString()).get("version").asLong();
+    }
+
+    private void advanceToDepartureWindow(Instant visitStart) throws Exception {
+        clock.setInstant(visitStart.minus(30, ChronoUnit.MINUTES));
+        adminToken = login("admin@techvisit.test", "admin1234");
+        tech1Token = login("tech1@techvisit.test", "tech1234");
+        tech2Token = login("tech2@techvisit.test", "tech1234");
     }
 
     private User createUser(String fullName, String email, String rawPassword, Role role, String specialty) {

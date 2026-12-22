@@ -102,9 +102,13 @@ const OUTCOME_VISUALS: Readonly<Record<IssueOutcome, BadgeVisual>> = {
 export class StatusBadgeComponent {
   readonly jobStatus = input<JobStatus | null>(null);
   readonly issueOutcome = input<IssueOutcome | null>(null);
+  readonly expired = input<boolean>(false);
 
   protected readonly visual = computed<BadgeVisual>(() => {
     const status = this.jobStatus();
+    if (status === 'OPEN' && this.expired()) {
+      return { label: 'Visit Window Missed', icon: 'event_busy', tone: 'warning' };
+    }
     if (status) {
       return JOB_VISUALS[status];
     }

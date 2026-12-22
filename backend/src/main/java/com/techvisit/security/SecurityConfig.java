@@ -1,6 +1,9 @@
 package com.techvisit.security;
 
 import com.techvisit.config.TechVisitProperties;
+import jakarta.servlet.http.Cookie;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -13,12 +16,15 @@ import org.springframework.security.config.annotation.authentication.configurati
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -36,9 +42,34 @@ public class SecurityConfig {
     private final RestAccessDeniedHandler accessDeniedHandler;
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public CookieCsrfTokenRepository csrfTokenRepository() {
+        CookieCsrfTokenRepository repo = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        Duration xsrfMaxAge = Duration.ofDays(Math.max(1L, properties.getAuth().getRefreshExpirationDays()));
+        repo.setCookieCustomizer(cookie -> {
+            // Preserve Max-Age=0 when clearing the cookie on logout (saveToken(null, ...)).
+            if (!cookie.build().getMaxAge().isZero()) {
+                cookie.maxAge(xsrfMaxAge);
+            }
+            cookie.path("/")
+                    .secure(properties.getAuth().isRefreshCookieSecure())
+                    .sameSite(properties.getAuth().getRefreshCookieSameSite());
+        });
+        return repo;
+    }
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            CookieCsrfTokenRepository csrfTokenRepository
+    ) throws Exception {
+        CsrfTokenRequestAttributeHandler csrfHandler = new CsrfTokenRequestAttributeHandler();
         http
-                .csrf(AbstractHttpConfigurer::disable)
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfTokenRepository)
+                        .csrfTokenRequestHandler(csrfHandler)
+                        .sessionAuthenticationStrategy(new NullAuthenticatedSessionStrategy())
+                        .requireCsrfProtectionMatcher(refreshCookieCsrfMatcher())
+                )
                 .cors(Customizer.withDefaults())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(eh -> eh
@@ -54,7 +85,11 @@ public class SecurityConfig {
                     auth.requestMatchers(HttpMethod.GET, "/api/repair-photos/*/*").hasAnyRole("ADMIN", "TECHNICIAN", "CUSTOMER");
                     auth.requestMatchers(HttpMethod.GET, "/api/public/track/*").permitAll();
                     auth.requestMatchers(HttpMethod.POST, "/api/public/track/*/cancel").permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll();
                     auth.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll();
+                    auth.requestMatchers(HttpMethod.POST, "/api/auth/refresh").permitAll();
+                    auth.requestMatchers(HttpMethod.POST, "/api/auth/logout").permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated();
                     auth.requestMatchers(HttpMethod.POST, "/api/auth/register/email-otp").permitAll();
                     auth.requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll();
 
@@ -121,15 +156,34 @@ public class SecurityConfig {
                 "Authorization",
                 "Content-Type",
                 "X-Tracking-Code",
-                "Idempotency-Key"
+                "Idempotency-Key",
+                "X-XSRF-TOKEN"
         ));
         config.setExposedHeaders(List.of("Content-Disposition", "Cache-Control"));
-        config.setAllowCredentials(false);
+        config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", config);
         return source;
+    }
+
+    private RequestMatcher refreshCookieCsrfMatcher() {
+        return request -> {
+            if (!HttpMethod.POST.matches(request.getMethod())) {
+                return false;
+            }
+            String path = request.getRequestURI();
+            if (!"/api/auth/refresh".equals(path) && !"/api/auth/logout".equals(path)) {
+                return false;
+            }
+            Cookie[] cookies = request.getCookies();
+            if (cookies == null) {
+                return false;
+            }
+            String cookieName = properties.getAuth().getRefreshCookieName();
+            return Arrays.stream(cookies).anyMatch(c -> cookieName.equals(c.getName()));
+        };
     }
 
     @Bean

@@ -55,7 +55,7 @@ export class JobCardApiService {
   }
 
   list(
-    filters: { status?: JobStatus | ''; search?: string; page?: number; size?: number } = {},
+    filters: { status?: JobStatus | ''; expired?: boolean | null; search?: string; page?: number; size?: number } = {},
     silent = false,
   ): Observable<PageResponse<JobSummaryDto>> {
     let params = new HttpParams()
@@ -63,6 +63,9 @@ export class JobCardApiService {
       .set('size', String(filters.size ?? 20));
     if (filters.status) {
       params = params.set('status', filters.status);
+    }
+    if (filters.expired !== undefined && filters.expired !== null) {
+      params = params.set('expired', String(filters.expired));
     }
     if (filters.search?.trim()) {
       params = params.set('search', filters.search.trim());
