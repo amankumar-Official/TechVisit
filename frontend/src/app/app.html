@@ -22,6 +22,7 @@
       <span class="tv-toolbar-spacer"></span>
       @if (!authService.isAuthenticated() && !isHandset()) {
         <nav class="tv-sections" aria-label="Explore TechVisit">
+          <a [routerLink]="config.routes.homeRoute" (click)="onHomeNavClick()">Home</a>
           <a routerLink="/" fragment="devices">Services</a>
           <a routerLink="/" fragment="process">How it works</a>
           <a routerLink="/" fragment="faq">FAQs</a>
@@ -92,6 +93,9 @@
     >
       <mat-nav-list>
         @if (!authService.isAuthenticated() && isHandset()) {
+          <a mat-list-item [routerLink]="config.routes.homeRoute" (click)="onMobileHomeNavClick()"
+            >Home</a
+          >
           <a mat-list-item routerLink="/" fragment="devices" (click)="closeDrawerOnMobile()"
             >Services</a
           >

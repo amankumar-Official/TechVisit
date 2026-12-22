@@ -89,6 +89,15 @@ export class App {
     }
   }
 
+  protected onHomeNavClick(): void {
+    this.scroller.scrollToPosition([0, 0]);
+  }
+
+  protected onMobileHomeNavClick(): void {
+    this.closeDrawerOnMobile();
+    this.onHomeNavClick();
+  }
+
   protected onLogout(): void {
     if (this.authService.loggingOut()) {
       return;

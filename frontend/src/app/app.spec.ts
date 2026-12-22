@@ -1,3 +1,4 @@
+import { ViewportScroller } from '@angular/common';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
@@ -67,15 +68,38 @@ describe('App Shell', () => {
     }).compileComponents();
   });
 
-  it('renders clean TechVisit header in guest mode without Home button or staff controls', async () => {
+  it('renders Home before Services in guest navigation, routes Home cleanly to / and scrolls to top, without staff controls', async () => {
+    const router = TestBed.inject(Router);
+    const scroller = TestBed.inject(ViewportScroller);
+    const scrollSpy = vi.spyOn(scroller, 'scrollToPosition');
+
+    router.resetConfig([
+      { path: '', pathMatch: 'full', component: HomePageComponent },
+      { path: 'track', component: StubRouteComponent },
+    ]);
+
     const fixture = TestBed.createComponent(App);
+    await router.navigateByUrl('/track');
+    fixture.detectChanges();
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
 
     expect(compiled.querySelector('.tv-brand')?.textContent).toContain('TechVisit');
     expect(compiled.querySelector('.tv-header-actions')?.textContent).toContain('Track Repair');
     expect(compiled.querySelector('.tv-header-actions')?.textContent).toContain('Sign In');
-    expect(compiled.querySelector('.tv-toolbar nav')?.textContent).not.toContain('Home');
+
+    const sectionLinks = Array.from(compiled.querySelectorAll('.tv-sections a')).map((a) =>
+      a.textContent?.trim(),
+    );
+    expect(sectionLinks).toEqual(['Home', 'Services', 'How it works', 'FAQs']);
+
+    const homeLink = compiled.querySelector('.tv-sections a') as HTMLAnchorElement;
+    homeLink.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(router.url).toBe('/');
+    expect(scrollSpy).toHaveBeenCalledWith([0, 0]);
+
     expect(compiled.querySelector('.tv-staff-badge')).toBeNull();
     expect(compiled.querySelector('.tv-logout-btn')).toBeNull();
   });
